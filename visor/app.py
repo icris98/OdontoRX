@@ -1483,7 +1483,7 @@ def estudio_pdf(eid):
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
 APP_VERSION = '1.0.0'
-GITHUB_REPO = 'barreirodaniel98-debug/OdontoRX'
+GITHUB_REPO = 'icris98/OdontoRX'
 
 def _parse_semver(s):
     parts = (s or '').strip().lstrip('vV').split('-')[0].split('.')

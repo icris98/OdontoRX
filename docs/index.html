@@ -68,7 +68,7 @@ footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);display
       <a href="#compatible">Qué acepta</a>
       <a href="#como-usar">Cómo usarlo</a>
       <a href="#instalar">Instalar</a>
-      <a href="https://barreirodaniel98-debug.github.io/Odonto3D/">Odonto3D</a>
+      <a href="https://icris98.github.io/Odonto3D/">Odonto3D</a>
     </div>
   </nav>
 
@@ -77,10 +77,10 @@ footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);display
     <h1>Visor simple para tus radiografías periapicales</h1>
     <p class="lead">Toma radiografías directo con tu sensor USB o abre imágenes desde tu computadora. Aplica filtros clínicos, mide en milímetros y entrega el informe PDF en segundos.</p>
     <div class="dl-row">
-      <a id="dlMac" class="btn pri" href="https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest">
+      <a id="dlMac" class="btn pri" href="https://github.com/icris98/OdontoRX/releases/latest">
         <span>Descargar para Mac<small>Archivo .dmg · Arrastrar a Aplicaciones</small></span>
       </a>
-      <a id="dlWin" class="btn" href="https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest">
+      <a id="dlWin" class="btn" href="https://github.com/icris98/OdontoRX/releases/latest">
         <span>Descargar para Windows<small>Archivo .exe · Doble clic y listo</small></span>
       </a>
     </div>
@@ -154,19 +154,19 @@ footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);display
       <h3>¿También revisas tomografías 3D (CBCT)?</h3>
       <p>Prueba <strong>Odonto3D</strong>, nuestro visor gratuito para Mac y Windows que abre carpetas DICOM, .zip y .rar en segundos.</p>
     </div>
-    <a class="btn" style="min-width:200px" href="https://barreirodaniel98-debug.github.io/Odonto3D/">Ver Odonto3D →</a>
+    <a class="btn" style="min-width:200px" href="https://icris98.github.io/Odonto3D/">Ver Odonto3D →</a>
   </section>
 
   <footer>
     <span>OdontoRX · Software libre (MIT) para odontólogos</span>
-    <span><a href="https://github.com/barreirodaniel98-debug/OdontoRX/releases">Versiones</a> · <a href="https://github.com/barreirodaniel98-debug/OdontoRX">Código fuente</a></span>
+    <span><a href="https://github.com/icris98/OdontoRX/releases">Versiones</a> · <a href="https://github.com/icris98/OdontoRX">Código fuente</a></span>
   </footer>
 </div>
 <script>
 (function(){
   const isWin=/Windows/i.test(navigator.userAgent);
   if(isWin){document.getElementById('dlWin').classList.add('pri');document.getElementById('dlMac').classList.remove('pri');}
-  fetch('https://api.github.com/repos/barreirodaniel98-debug/OdontoRX/releases/latest')
+  fetch('https://api.github.com/repos/icris98/OdontoRX/releases/latest')
     .then(r=>r.ok?r.json():null)
     .then(j=>{
       if(!j||!j.tag_name)return;

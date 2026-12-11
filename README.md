@@ -9,16 +9,16 @@
 </p>
 
 <p align="center">
-  <a href="https://barreirodaniel98-debug.github.io/OdontoRX/"><strong>🌐 Página oficial de descarga (Mac y Windows)</strong></a> ·
-  <a href="https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest"><strong>⬇️ Descargar última versión</strong></a> ·
-  <a href="https://barreirodaniel98-debug.github.io/Odonto3D/"><strong>🧊 Ver Odonto3D (Tomografías CBCT)</strong></a>
+  <a href="https://icris98.github.io/OdontoRX/"><strong>🌐 Página oficial de descarga (Mac y Windows)</strong></a> ·
+  <a href="https://github.com/icris98/OdontoRX/releases/latest"><strong>⬇️ Descargar última versión</strong></a> ·
+  <a href="https://icris98.github.io/Odonto3D/"><strong>🧊 Ver Odonto3D (Tomografías CBCT)</strong></a>
 </p>
 
 ---
 
 ## Descarga rápida (sin saber programar)
 
-👉 **[Entra aquí para descargar OdontoRX en 1 clic](https://barreirodaniel98-debug.github.io/OdontoRX/)** (detecta automáticamente si usas Mac o Windows).
+👉 **[Entra aquí para descargar OdontoRX en 1 clic](https://icris98.github.io/OdontoRX/)** (detecta automáticamente si usas Mac o Windows).
 
 - **En Mac (macOS):** descarga `OdontoRX-macOS.dmg`, ábrelo y arrastra **OdontoRX** a **Aplicaciones**. *(Primera vez: clic derecho → Abrir → Abrir).*
 - **En Windows (10 / 11):** descarga `OdontoRX-Windows.exe` y haz doble clic. *(Si SmartScreen avisa: Más información → Ejecutar de todas formas).*
