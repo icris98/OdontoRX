@@ -908,6 +908,17 @@ body{background:var(--bg);color:var(--ink)}
   </div>
 </div></div>
 
+<div class="mod" id="modUpd"><div class="mbox" style="width:480px">
+  <h4 id="updTit">Nueva versión disponible</h4>
+  <p class="sub" id="updSub"></p>
+  <div style="font-size:12px;font-weight:600;margin:10px 0 6px">Qué cambia y qué corrige esta actualización:</div>
+  <div id="updNotas" style="max-height:220px;overflow:auto;background:#14161a;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;white-space:pre-wrap"></div>
+  <div class="mfoot">
+    <button class="btn" id="updNo">Más tarde</button>
+    <button class="btn pri" id="updOk">Actualizar ahora</button>
+  </div>
+</div></div>
+
 <div id="toast"></div>
 
 <script>
@@ -2113,6 +2124,26 @@ async function sondeo(){try{
   const sig=st+'|'+(e?e.id:'')+'|'+(pend?pend.id:'');
   if(e&&sig!==ultStripSig){ultStripSig=sig;renderStrip();}
 }catch(x){}}
+async function comprobarActualizacion(){
+  try{
+    const r=await api('/api/actualizacion');
+    if(r.estiloCss&&r.estiloCss.trim()){
+      let st=document.getElementById('rxStyleOverride');
+      if(!st){st=document.createElement('style');st.id='rxStyleOverride';document.head.appendChild(st);}
+      st.textContent=r.estiloCss;
+    }
+    if(r.estiloAuto){toast('Estilos actualizados automáticamente a v'+r.ultima,4000);return;}
+    if(r.nueva&&r.importante){
+      $('#updTit').textContent='Nueva versión de OdontoRX (v'+r.ultima+')';
+      $('#updSub').textContent='Tienes instalada la versión v'+r.actual+'. ¿Quieres actualizar ahora?';
+      $('#updNotas').textContent=(r.notas||'').replace(/^#+\s*/gm,'').trim()||'Mejoras generales y correcciones respecto a la versión anterior.';
+      $('#modUpd').classList.add('on');
+      $('#updNo').onclick=()=>$('#modUpd').classList.remove('on');
+      $('#updOk').onclick=()=>{$('#modUpd').classList.remove('on');window.open(r.descargaUrl||r.url,'_blank','noopener');};
+    }
+  }catch(_){}
+}
+setTimeout(comprobarActualizacion,3000);
 setInterval(sondeo,500);sondeo();renderPacActivo();cargarHist();cargarPac().then(async()=>{const eid=new URLSearchParams(location.search).get('est');if(eid){const e=await api('/api/estudios/'+eid).catch(()=>null);if(e&&e.paciente){S.pac=e.paciente;await abrirEstudio(e.id,true);cargarPac();}}});render();
 </script>
 

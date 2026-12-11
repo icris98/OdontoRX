@@ -1482,6 +1482,69 @@ def estudio_pdf(eid):
     return send_file(buf, mimetype='application/pdf', as_attachment=True,
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
+APP_VERSION = '1.0.0'
+GITHUB_REPO = 'barreirodaniel98-debug/OdontoRX'
+
+def _parse_semver(s):
+    parts = (s or '').strip().lstrip('vV').split('-')[0].split('.')
+    out = []
+    for i in range(3):
+        try: out.append(int(parts[i]))
+        except Exception: out.append(0)
+    return tuple(out)
+
+@app.get('/api/actualizacion')
+def api_actualizacion():
+    css_cache = os.path.join(DATOS, 'style-override.css')
+    cached_css = ''
+    try:
+        if os.path.exists(css_cache):
+            cached_css = open(css_cache, 'r', encoding='utf-8').read()
+    except Exception:
+        pass
+    req = urllib.request.Request(
+        f'https://api.github.com/repos/{GITHUB_REPO}/releases/latest',
+        headers={'User-Agent': 'OdontoRX', 'Accept': 'application/vnd.github+json'},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=4) as r:
+            j = json.loads(r.read().decode('utf-8'))
+    except Exception:
+        return jsonify(actual=APP_VERSION, nueva=False, estiloCss=cached_css)
+    ver = str(j.get('tag_name') or '').lstrip('vV')
+    html_url = str(j.get('html_url') or '')
+    notas = str(j.get('body') or '')[:1500]
+    v_new, v_cur = _parse_semver(ver), _parse_semver(APP_VERSION)
+    nueva = bool(ver) and v_new > v_cur
+    importante = nueva and (v_new[0] > v_cur[0] or v_new[1] > v_cur[1])
+    solo_estilo = nueva and not importante
+    descarga_url = html_url
+    css_url = None
+    want_ext = '.dmg' if sys.platform == 'darwin' else '.exe'
+    for a in (j.get('assets') or []):
+        nm = str(a.get('name') or '').lower()
+        dl = str(a.get('browser_download_url') or '')
+        if nm == 'style-override.css' and dl:
+            css_url = dl
+        elif nm.endswith(want_ext) and dl:
+            descarga_url = dl
+    estilo_css = cached_css
+    estilo_auto = False
+    if solo_estilo:
+        src = css_url or f'https://raw.githubusercontent.com/{GITHUB_REPO}/main/visor/style-override.css'
+        try:
+            with urllib.request.urlopen(urllib.request.Request(src, headers={'User-Agent': 'OdontoRX'}), timeout=4) as cr:
+                txt = cr.read(131072).decode('utf-8', errors='ignore')
+                if '<script' not in txt.lower():
+                    with open(css_cache, 'w', encoding='utf-8') as f: f.write(txt)
+                    estilo_css = txt
+                    estilo_auto = True
+        except Exception:
+            pass
+    return jsonify(actual=APP_VERSION, ultima=ver, nueva=nueva, importante=importante,
+                   soloEstilo=solo_estilo, estiloAuto=estilo_auto, estiloCss=estilo_css,
+                   url=html_url, descargaUrl=descarga_url, notas=notas)
+
 if os.environ.get('RX_SIMULAR') == '1':
     @app.post('/api/_simular')
     def _simular():
