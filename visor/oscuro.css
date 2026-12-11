@@ -1,0 +1,52 @@
+/* Tema unico: oscuro, solo blanco / negro / grises */
+html{color-scheme:dark}
+:root{--bg:#0A0A0A;--panel:#141414;--card-2:#1D1D1D;--ink:#F2F2F2;--ink-2:#D0D0D0;--muted:#9A9A9A;--line:rgba(255,255,255,.13);--line-soft:rgba(255,255,255,.07);
+--blue:#F2F2F2;--blue-2:#F2F2F2;--blue-soft:#262626;--green:#CFCFCF;--green-ink:#CFCFCF;--green-soft:#222;--amber:#BEBEBE;--amber-soft:#222;--violet:#CFCFCF;--violet-soft:#222;--red:#F2F2F2}
+body{background:var(--bg);color:var(--ink)}
+.logo i{background:#F2F2F2;color:#0A0A0A}
+.btn{background:var(--card-2);color:var(--ink);border-color:var(--line)}
+.btn.pri{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.pill{background:#1D1D1D;color:#E6E6E6;border:1px solid var(--line)}.pill:before{background:#F2F2F2;box-shadow:0 0 0 3px rgba(255,255,255,.15)}
+.pill.off{background:#1D1D1D;color:#9A9A9A}.pill.off:before{background:#666;box-shadow:none}
+.pill.hot:before{background:#38BDF8;box-shadow:0 0 0 3px rgba(56,189,248,.25);animation:none}
+.search,textarea{background:var(--card-2);color:var(--ink);border-color:var(--line)}
+.pat.on{background:#1F1F1F;outline:1px solid rgba(255,255,255,.35)}
+.av{background:#262626;color:#CFCFCF}.pat.on .av{background:#F2F2F2;color:#0A0A0A}
+.ev:before{background:var(--panel);border-color:#6A6A6A}.ev.on{background:#1F1F1F;border-color:rgba(255,255,255,.3)}.ev.on:before{background:#F2F2F2;border-color:#F2F2F2}
+.viewer{background:#000;border-color:#242424}.tools{background:#0E0E0E;border-bottom-color:#242424}
+.tool{background:#1A1A1A;color:#D8D8D8;border-color:#2E2E2E}.tool.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.sl{color:#B5B5B5}.sl input{accent-color:#F2F2F2}
+.ov{background:rgba(0,0,0,.65);color:#EDEDED}
+.vacio{color:#8A8A8A;border-color:#333}
+.slot{background:var(--panel)}.slot.on{border-color:#F2F2F2;box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+.slot .ph{border-color:#4A4A4A;color:#8A8A8A}.slot.wait{border-color:#BEBEBE;background:#1F1F1F}.slot.wait .ph{border-color:#E0E0E0;color:#E0E0E0}
+.slot.add{border-color:#444;color:#9A9A9A;background:transparent}
+.tag{background:#262626;color:#D9D9D9}.g1{background:#F2F2F2;color:#0A0A0A}.g2{background:#262626;color:#F2F2F2;border:1px solid #6A6A6A}.g3{background:#3A3A3A;color:#F2F2F2}.g4{background:transparent;color:#D9D9D9;border:1px dashed #777}
+.acc a{color:#F2F2F2}
+.step button{background:var(--card-2);color:var(--ink)}
+.t{background:var(--card-2);color:var(--muted);border-color:var(--line)}.t.a{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}.t.b{background:#2A2A2A;color:#E0E0E0;border-color:#777}
+.chip{background:var(--card-2);color:var(--ink)}
+.seg{background:var(--panel);color:var(--muted)}.seg.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.stat{background:#1D1D1D;border-color:var(--line);color:#E6E6E6}.stat:before{background:#F2F2F2}.stat.off{background:#1D1D1D;color:#9A9A9A}.stat.off:before{background:#666;animation:none}
+.sheet{background:#fff;color:#222}.sheet .hd,.sheet b,.sheet p{color:#111!important}
+.chk{color:var(--ink-2)}
+.pill:not(.off):before{background:#2ED573;box-shadow:0 0 0 3px rgba(46,213,115,.28);animation:parp 1.3s ease-in-out infinite}
+@keyframes parp{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.pill:not(.off):before{animation:none}}
+
+.stage{position:relative}
+.carga{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(10,10,10,.82)}
+.carga.on{display:flex}
+.carga .cc{width:min(320px,70%);text-align:center;color:#E6E6E6}
+.carga .ct{font-size:15px;font-weight:600;margin-bottom:14px}
+.carga .cb{height:4px;border-radius:4px;background:#2A2A2A;overflow:hidden}
+.carga .cb i{display:block;height:100%;width:0;background:#F2F2F2;border-radius:4px;transition:width .45s linear}
+.carga.proc .cb i{width:40%!important;transition:none;animation:barre 1.1s ease-in-out infinite}
+.carga .cs{margin-top:10px;font-size:12px;color:#9A9A9A}
+@keyframes barre{0%{margin-left:-40%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.carga.proc .cb i{animation:none;width:100%!important}}
+
+.carga img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.carga.prev{background:#000;align-items:flex-end}
+.carga.prev .cc{position:relative;margin-bottom:18px;padding:10px 16px;background:rgba(10,10,10,.82);border:1px solid #2A2A2A;border-radius:10px}
+.carga.prev .ct{margin-bottom:8px;font-size:13px}

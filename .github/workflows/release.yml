@@ -1,0 +1,85 @@
+name: Release Visor RX (Mac + Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build static HTML
+        run: python visor/construir.py
+      - name: Build Visor RX.app and DMG
+        run: |
+          python -c "from PIL import Image; Image.open('icono/Visor_1024.png').save('icono/visor.icns')" || true
+          ICON_ARG=""
+          if [ -f icono/visor.icns ]; then ICON_ARG="--icon icono/visor.icns"; fi
+          pyinstaller --noconfirm --windowed --name "Visor RX" $ICON_ARG \
+            --add-data "visor/static:visor/static" \
+            --add-data "visor/app.py:visor" \
+            --add-data "mac:mac" \
+            launcher.py
+          hdiutil create -volname "Visor RX" -srcfolder "dist/Visor RX.app" -ov -format UDZO "VisorRX-macOS.dmg"
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: VisorRX-macOS
+          path: VisorRX-macOS.dmg
+      - name: Publish macOS to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          generate_release_notes: true
+          files: VisorRX-macOS.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build static HTML
+        run: python visor/construir.py
+      - name: Build VisorRX Windows executable
+        shell: bash
+        run: |
+          python -c "from PIL import Image; Image.open('icono/Visor_1024.png').save('icono/visor.ico', sizes=[(256,256),(128,128),(64,64),(32,32)])"
+          pyinstaller --noconfirm --onefile --windowed --name "VisorRX" --icon icono/visor.ico \
+            --add-data "visor/static;visor/static" \
+            --add-data "visor/app.py;visor" \
+            --add-data "mac;mac" \
+            launcher.py
+          mv dist/VisorRX.exe VisorRX-Windows.exe
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: VisorRX-Windows
+          path: VisorRX-Windows.exe
+      - name: Publish Windows to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          generate_release_notes: true
+          files: VisorRX-Windows.exe
