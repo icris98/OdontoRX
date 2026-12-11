@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OdontoRX — Visor Dental de Radiografías Periapicales (Mac y Windows)</title>
+<meta name="description" content="Descarga gratis OdontoRX: visor dental de radiografías periapicales para Mac y Windows con soporte nativo para sensor USB iRay Pluto, filtros 16-bit, calibración en mm e informes PDF.">
+<link rel="icon" type="image/png" href="icon.png">
+<style>
+:root{--bg:#0b0f17;--panel:#121824;--card:#171f2e;--line:rgba(255,255,255,.09);--tx:#f1f5f9;--mut:#94a3b8;--ac:#38bdf8;--ac2:#0284c7}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(1100px 600px at 50% -10%,rgba(56,189,248,.16),transparent 60%),var(--bg);color:var(--tx);line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 20px 64px}
+nav{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 0 28px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;letter-spacing:-.02em}
+.brand img{width:38px;height:38px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.nav-links{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--mut)}
+.nav-links a{padding:7px 12px;border-radius:9px;border:1px solid transparent;transition:.15s}
+.nav-links a:hover{color:var(--tx);background:rgba(255,255,255,.05);border-color:var(--line)}
+.hero{text-align:center;padding:28px 0 36px}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);color:var(--ac);font-size:12.5px;font-weight:600;margin-bottom:18px}
+h1{margin:0 auto 14px;max-width:760px;font-size:clamp(30px,5vw,48px);line-height:1.1;letter-spacing:-.03em}
+.lead{margin:0 auto 28px;max-width:650px;font-size:clamp(15.5px,2.2vw,18px);color:var(--mut)}
+.dl-row{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-bottom:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:15px 24px;border-radius:13px;font-size:15.5px;font-weight:700;border:1px solid var(--line);background:var(--card);color:var(--tx);transition:transform .12s,border-color .15s,background .15s;min-width:240px}
+.btn:hover{transform:translateY(-1px);border-color:var(--ac)}
+.btn.pri{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#04111d;border:none;box-shadow:0 12px 30px rgba(56,189,248,.25)}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn small{display:block;font-size:11.5px;font-weight:500;opacity:.82}
+.meta-dl{font-size:12.5px;color:var(--mut)}
+.sec{margin-top:52px}
+.sec h2{margin:0 0 8px;font-size:24px;letter-spacing:-.02em}
+.sec .sub{margin:0 0 22px;color:var(--mut);font-size:14.5px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card b{display:block;font-size:15.5px;margin-bottom:6px}
+.card p{margin:0;font-size:13.5px;color:var(--mut)}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.steps ol{margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
+.steps li{margin:6px 0}
+.steps li strong{color:var(--tx)}
+.notes{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;font-size:13.5px;color:var(--mut);white-space:pre-wrap}
+.suite{margin-top:48px;background:linear-gradient(135deg,rgba(56,189,248,.11),rgba(15,23,42,.9));border:1px solid rgba(56,189,248,.25);border-radius:16px;padding:22px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.suite h3{margin:0 0 4px;font-size:18px}
+.suite p{margin:0;color:var(--mut);font-size:14px;max-width:560px}
+footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--mut)}
+@media(max-width:780px){.grid,.steps{grid-template-columns:1fr}.btn{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="brand"><img src="icon.png" alt="OdontoRX"><span>OdontoRX</span></div>
+    <div class="nav-links">
+      <a href="#instalar">Cómo instalar</a>
+      <a href="https://barreirodaniel98-debug.github.io/Odonto3D/">Odonto3D (Tomografías CBCT)</a>
+      <a href="https://github.com/barreirodaniel98-debug/OdontoRX" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="badge" id="verBadge">Versión estable · Gratis y de código abierto</div>
+    <h1>Visor de radiografías periapicales para Mac y Windows</h1>
+    <p class="lead">Captura directo desde sensores USB iRay Pluto o importa radiografías desde tu carpeta. Aplica filtros clínicos de 16 bits, mide conductos en milímetros y exporta informes PDF con los datos de tu clínica.</p>
+    <div class="dl-row">
+      <a id="dlMac" class="btn pri" href="https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest">
+        <span>Descargar para Mac<small>macOS (.dmg) · Sin instalar Python</small></span>
+      </a>
+      <a id="dlWin" class="btn" href="https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest">
+        <span>Descargar para Windows<small>Windows 10 / 11 (.exe) · Doble clic y listo</small></span>
+      </a>
+    </div>
+    <div class="meta-dl">100% gratuito · Datos guardados solo en tu equipo · IA opcional con tu propia clave API</div>
+  </section>
+
+  <section class="sec">
+    <h2>Todo lo que necesitas en el sillón dental</h2>
+    <p class="sub">Simple de usar desde el primer minuto, pensado para clínicas reales.</p>
+    <div class="grid">
+      <div class="card"><b>Sensor USB iRay Pluto</b><p>Captura nativa en Mac y Windows sin programas pesados, más modo carpeta vigilada para otros sensores.</p></div>
+      <div class="card"><b>Filtros clínicos 16-bit</b><p>Cambia en 1 clic entre Normal, Endo, Caries, Perio, Nitidez y Relieve, con lupa, negativo y brillo/contraste.</p></div>
+      <div class="card"><b>Medidas calibradas en mm</b><p>Mide longitudes radiculares y lesiones con calibración automática del sensor o referencia personalizada.</p></div>
+      <div class="card"><b>Pacientes en 1 clic</b><p>Busca o crea un paciente al instante mientras escribes su nombre, con historial ordenado por fecha y pieza.</p></div>
+      <div class="card"><b>Asistente IA opcional</b><p>Totalmente opcional y privado: si deseas apoyo visual con IA, solo agregas tu propia clave API de Gemini u OpenRouter.</p></div>
+      <div class="card"><b>Informes PDF de clínica</b><p>Genera informes limpios con tu logo, firma profesional, observaciones y comparativa antes/después.</p></div>
+    </div>
+  </section>
+
+  <section class="sec" id="instalar">
+    <h2>Instalación en 30 segundos</h2>
+    <p class="sub">No requiere instalar Python ni configurar nada técnico.</p>
+    <div class="steps">
+      <div class="card">
+        <b>En Mac (macOS)</b>
+        <ol>
+          <li>Descarga <strong>OdontoRX-macOS.dmg</strong> desde el botón de arriba.</li>
+          <li>Ábrelo y arrastra <strong>OdontoRX</strong> a tu carpeta <strong>Aplicaciones</strong>.</li>
+          <li>La primera vez, si macOS muestra un aviso: haz <strong>clic derecho → Abrir → Abrir</strong>.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <b>En Windows (10 / 11)</b>
+        <ol>
+          <li>Descarga <strong>OdontoRX-Windows.exe</strong> desde el botón de arriba.</li>
+          <li>Haz doble clic y el visor se abrirá automáticamente.</li>
+          <li>Si Windows SmartScreen pregunta la primera vez, pulsa <strong>Más información → Ejecutar de todas formas</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="novedadesWrap" style="display:none">
+    <h2>Qué incluye la última versión</h2>
+    <div class="notes" id="novedades"></div>
+  </section>
+
+  <section class="suite">
+    <div>
+      <h3>¿También trabajas con tomografías 3D (CBCT)?</h3>
+      <p>Descarga <strong>Odonto3D</strong>, nuestro visor ultrarrápido en Rust para abrir DICOM, .zip y .rar en menos de 1 segundo y planificar implantes en 3D real.</p>
+    </div>
+    <a class="btn" style="min-width:210px" href="https://barreirodaniel98-debug.github.io/Odonto3D/">Ir a Odonto3D →</a>
+  </section>
+
+  <footer>
+    <span>OdontoRX · Licencia MIT · Uso gratuito para clínicas y odontólogos</span>
+    <span><a href="https://github.com/barreirodaniel98-debug/OdontoRX/releases">Todas las versiones</a> · <a href="https://github.com/barreirodaniel98-debug/OdontoRX">Código fuente</a></span>
+  </footer>
+</div>
+<script>
+(function(){
+  const isWin=/Windows/i.test(navigator.userAgent);
+  if(isWin){document.getElementById('dlWin').classList.add('pri');document.getElementById('dlMac').classList.remove('pri');}
+  fetch('https://api.github.com/repos/barreirodaniel98-debug/OdontoRX/releases/latest')
+    .then(r=>r.ok?r.json():null)
+    .then(j=>{
+      if(!j||!j.tag_name)return;
+      document.getElementById('verBadge').textContent='Última versión '+j.tag_name+' · Gratis para Mac y Windows';
+      for(const a of (j.assets||[])){
+        const n=(a.name||'').toLowerCase();
+        if(n.endsWith('.dmg'))document.getElementById('dlMac').href=a.browser_download_url;
+        if(n.endsWith('.exe'))document.getElementById('dlWin').href=a.browser_download_url;
+      }
+      if(j.body&&j.body.trim()){
+        document.getElementById('novedades').textContent=j.body.replace(/^#+\s*/gm,'').trim();
+        document.getElementById('novedadesWrap').style.display='';
+      }
+    }).catch(()=>{});
+})();
+</script>
+</body>
+</html>

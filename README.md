@@ -1,32 +1,35 @@
-# OdontoRX — Visor Dental de Radiografías Periapicales (Mac y Windows)
+<p align="center">
+  <img src="docs/icon.png" width="88" alt="OdontoRX">
+</p>
 
-Visor dental ligero para radiografías periapicales con soporte nativo para sensores USB **iRay Pluto**, filtros clínicos de 16 bits (*Normal, Endo, Caries, Perio, Nitidez, Relieve*), calibración en milímetros, ficha rápida de pacientes, asistente de IA opcional (con tu propia API key) e informes PDF de clínica.
+<h1 align="center">OdontoRX — Visor Dental de Radiografías Periapicales</h1>
 
----
+<p align="center">
+  Visor gratuito de radiografías periapicales para <strong>Mac y Windows</strong> con soporte nativo para sensores USB iRay Pluto, filtros clínicos de 16 bits e informes PDF.
+</p>
 
-## Descargar e instalar (sin conocimientos técnicos)
-
-Entra a la última versión publicada en **[Releases de OdontoRX](https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest)** y elige tu equipo:
-
-### En Mac (macOS)
-1. Descarga **`OdontoRX-macOS.dmg`**.
-2. Ábrelo y arrastra **OdontoRX** a la carpeta **Aplicaciones**.
-3. Al abrirlo, el visor se inicia automáticamente en tu pantalla. *(Si macOS avisa la primera vez: clic derecho → Abrir → Abrir).*
-
-### En Windows (Windows 10 / 11)
-1. Descarga **`OdontoRX-Windows.exe`**.
-2. Haz doble clic para abrirlo (no requiere instalar Python ni dependencias).
-3. *(Si Windows SmartScreen pregunta la primera vez: Más información → Ejecutar de todas formas).*
+<p align="center">
+  <a href="https://barreirodaniel98-debug.github.io/OdontoRX/"><strong>🌐 Página oficial de descarga (Mac y Windows)</strong></a> ·
+  <a href="https://github.com/barreirodaniel98-debug/OdontoRX/releases/latest"><strong>⬇️ Descargar última versión</strong></a> ·
+  <a href="https://barreirodaniel98-debug.github.io/Odonto3D/"><strong>🧊 Ver Odonto3D (Tomografías CBCT)</strong></a>
+</p>
 
 ---
 
-## Actualizaciones automáticas
-- **Cambios menores de estilo (`v1.0.1`, `v1.0.2`…):** la app los detecta y aplica automáticamente en segundo plano.
-- **Versiones importantes (`v1.1.0`, `v2.0.0`…):** la app te avisa con una ventana mostrando **qué cambia y qué corrige**, y te pregunta si quieres actualizar ahora o más tarde.
+## Descarga rápida (sin saber programar)
 
-## Privacidad y datos
-- Todos los datos de pacientes, radiografías, clínica y clave API opcional se guardan **100% en tu propio computador** (`~/Library/Application Support/VisorRX` en Mac o `%LOCALAPPDATA%\VisorRX` en Windows).
-- Este repositorio contiene únicamente el código base limpio, sin claves ni datos de pacientes.
+👉 **[Entra aquí para descargar OdontoRX en 1 clic](https://barreirodaniel98-debug.github.io/OdontoRX/)** (detecta automáticamente si usas Mac o Windows).
+
+- **En Mac (macOS):** descarga `OdontoRX-macOS.dmg`, ábrelo y arrastra **OdontoRX** a **Aplicaciones**. *(Primera vez: clic derecho → Abrir → Abrir).*
+- **En Windows (10 / 11):** descarga `OdontoRX-Windows.exe` y haz doble clic. *(Si SmartScreen avisa: Más información → Ejecutar de todas formas).*
+
+## Qué incluye
+- **Sensor USB iRay Pluto y carpeta vigilada:** captura directa en Mac y Windows o importación automática de imágenes.
+- **Filtros clínicos de 16 bits:** Normal, Endo, Caries, Perio, Nitidez y Relieve, con lupa y ajuste fino de contraste.
+- **Medidas calibradas en mm:** medición directa de conductos y lesiones.
+- **Asistente de IA opcional:** sin claves incluidas; cada usuario puede agregar su propia clave API de Gemini u OpenRouter (guardada solo en su equipo).
+- **Actualizaciones inteligentes:** aplica parches menores de estilo automáticamente y muestra qué cambia en versiones importantes.
+- **100% privado:** pacientes, radiografías y configuración se guardan únicamente en tu computador.
 
 ---
 
