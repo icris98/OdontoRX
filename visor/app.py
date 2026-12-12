@@ -1984,7 +1984,7 @@ def estudio_pdf(eid):
     return send_file(buf, mimetype='application/pdf', as_attachment=True,
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
-APP_VERSION = '1.3.0'
+APP_VERSION = '1.4.0'
 GITHUB_REPO = 'icris98/OdontoRX'
 # Clave publica ed25519 del autor (base64). Se genera con:  python visor/firma.py generar
 # Mientras este vacia, la app no aplica estilos remotos ni instala nada: solo avisa de la version nueva.
