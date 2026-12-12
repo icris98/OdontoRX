@@ -204,6 +204,7 @@ def _limpiar_ia(raw):
 def ajustes_def(raw=None):
     d = {'filtro': 'normal', 'rot': 0, 'flipH': False, 'flipV': False, 'inv': False,
          'bri': 100, 'con': 100, 'mm_px': escala_global() or PIXEL_PITCH_MM, 'calibrada': False,
+         'sin_escala': False,
          'medidas': [], 'anotaciones': [], 'ia': None}
     if isinstance(raw, str):
         try: raw = json.loads(raw or '{}')
@@ -211,7 +212,7 @@ def ajustes_def(raw=None):
     if isinstance(raw, dict):
         if raw.get('filtro') in FILTROS_OK: d['filtro'] = raw['filtro']
         if isinstance(raw.get('rot'), (int, float)): d['rot'] = int(raw['rot']) % 360
-        for k in ('flipH', 'flipV', 'inv', 'calibrada'):
+        for k in ('flipH', 'flipV', 'inv', 'calibrada', 'sin_escala'):
             if k in raw: d[k] = bool(raw[k])
         if isinstance(raw.get('bri'), (int, float)): d['bri'] = max(30, min(220, int(raw['bri'])))
         if isinstance(raw.get('con'), (int, float)): d['con'] = max(30, min(260, int(raw['con'])))
@@ -418,6 +419,8 @@ def _dibujar_medidas(im_rgb, aj, orig_size):
     w, h = im_rgb.size
     w0, h0 = orig_size
     mm_px = aj.get('mm_px', PIXEL_PITCH_MM)
+    # Imagen importada sin escala conocida y sin calibrar: mostrar pixeles, no mm inventados.
+    sin_escala = bool(aj.get('sin_escala')) and not aj.get('calibrada')
     draw = ImageDraw.Draw(im_rgb)
     lw = max(2, int(round(min(w, h) / 360)))
     r = max(4, lw * 2)
@@ -431,7 +434,7 @@ def _dibujar_medidas(im_rgb, aj, orig_size):
             draw.line([pts[i], pts[i + 1]], fill=(56, 189, 248), width=lw)
         for x, y in pts:
             draw.ellipse([x - r, y - r, x + r, y + r], fill=(56, 189, 248), outline=(10, 16, 26), width=1)
-        txt = f'{dist_px * mm_px:.1f} mm'
+        txt = f'{dist_px:.0f} px (sin escala)' if sin_escala else f'{dist_px * mm_px:.1f} mm'
         mid = pts[len(pts) // 2] if len(pts) > 2 else ((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
         _pill_txt(draw, mid[0], mid[1] - max(18, lw * 6), txt, w, h, font, bg=(10, 14, 22), fg=(186, 230, 253), border=(56, 189, 248))
     return im_rgb
@@ -649,10 +652,13 @@ def _leer_dicom_2d(raw_bytes):
         return _decodificar_dicom_2d_fallback(raw_bytes)
 
 def _normalizar_a_u16_y_u8(arr_f32):
+    """Devuelve (arr16, arr8, k). k es el factor de reduccion aplicado (1.0 si no se redujo):
+    quien tenga un tamano de pixel en mm debe dividirlo por k."""
     arr = np.asarray(arr_f32, dtype=np.float32)
     if arr.size == 0:
         raise ValueError('Imagen vacía')
     h, w = arr.shape[:2]
+    k = 1.0
     if max(w, h) > 2200:
         k = 2200.0 / max(w, h)
         nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
@@ -667,7 +673,7 @@ def _normalizar_a_u16_y_u8(arr_f32):
     norm = np.clip((arr - lo) / max(hi - lo, 1e-5), 0.0, 1.0)
     arr16 = np.rint(norm * 65535.0).astype(np.uint16)
     arr8 = np.rint(norm * 255.0).astype(np.uint8)
-    return arr16, arr8
+    return arr16, arr8, k
 
 def importar_archivo_bytes(raw_bytes, nombre_archivo='', eid=None):
     ext = os.path.splitext((nombre_archivo or '').lower())[1]
@@ -676,7 +682,9 @@ def importar_archivo_bytes(raw_bytes, nombre_archivo='', eid=None):
     mm_px_dcm = None
     if es_dcm:
         arr_f, mm_px_dcm = _leer_dicom_2d(raw_bytes)
-        arr16, arr8 = _normalizar_a_u16_y_u8(arr_f)
+        arr16, arr8, k = _normalizar_a_u16_y_u8(arr_f)
+        if mm_px_dcm and k < 1.0:
+            mm_px_dcm = float(mm_px_dcm) / k   # la imagen se redujo: cada pixel cubre mas mm
         im = Image.fromarray(arr8, mode='L')
     else:
         with Image.open(io.BytesIO(raw_bytes)) as im_in:
@@ -684,17 +692,21 @@ def importar_archivo_bytes(raw_bytes, nombre_archivo='', eid=None):
             im_t = ImageOps.exif_transpose(im_in)
             arr_raw = np.asarray(im_t)
             if arr_raw.ndim == 2 and arr_raw.dtype in (np.uint16, np.int16, np.int32, np.float32, np.float64):
-                arr16, arr8 = _normalizar_a_u16_y_u8(arr_raw.astype(np.float32))
+                arr16, arr8, _k = _normalizar_a_u16_y_u8(arr_raw.astype(np.float32))
                 im = Image.fromarray(arr8, mode='L')
             else:
                 im = im_t.convert('L')
-    return importar_imagen_pil(im, eid=eid, arr16=arr16, mm_px=mm_px_dcm)
+    return importar_imagen_pil(im, eid=eid, arr16=arr16, mm_px=mm_px_dcm, importada=True)
 
-def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None):
+def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None, importada=False):
+    """importada=True: la imagen viene de un archivo y no del sensor, asi que solo tiene escala
+    si el archivo la trae (mm_px). Sin ella, las medidas se muestran en pixeles hasta calibrar."""
     im = ImageOps.exif_transpose(im_pil).convert('L') if arr16 is None else im_pil.convert('L')
     w, h = im.size
     if arr16 is None and max(w, h) > 2200:
         k = 2200.0 / max(w, h)
+        if mm_px:
+            mm_px = float(mm_px) / k
         im = im.resize((max(1, int(round(w * k))), max(1, int(round(h * k)))), Image.Resampling.LANCZOS)
     cal = evaluar_exposicion(np.asarray(im, dtype=np.uint8))
     thumb = ImageOps.pad(im, (150, 206), method=Image.Resampling.LANCZOS, color=10)
@@ -723,6 +735,8 @@ def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None):
         if mm_px and 0.002 <= float(mm_px) <= 0.5:
             aj = ajustes_def({'mm_px': float(mm_px), 'calibrada': True})
             aj_str = json.dumps(aj)
+        elif importada:
+            aj_str = json.dumps(ajustes_def({'sin_escala': True}))
         ex("UPDATE tomas SET estado='lista', creado=?, ajustes=? WHERE id=?",
            datetime.now().isoformat(timespec='seconds'), aj_str, tid)
     captura_msg['ultima'] = {'toma_id': tid, 'estudio_id': eid, 'ts': time.time(), 'importada': True, 'calidad': cal}
@@ -1877,6 +1891,11 @@ def estudio_pdf(eid):
 
 APP_VERSION = '1.2.0'
 GITHUB_REPO = 'icris98/OdontoRX'
+# Clave publica ed25519 del autor (base64). Se genera con:  python visor/firma.py generar
+# Mientras este vacia, la app no aplica estilos remotos ni instala nada: solo avisa de la version nueva.
+FIRMA_PUBLICA = ''
+_CSS_FIRMADO = 'style-override.firmado.css'   # cache local; solo se escribe despues de verificar la firma
+_LIMITE_INSTALADOR = 800 * 1024 * 1024
 
 def _parse_semver(s):
     parts = (s or '').strip().lstrip('vV').split('-')[0].split('.')
@@ -1886,22 +1905,47 @@ def _parse_semver(s):
         except Exception: out.append(0)
     return tuple(out)
 
-@app.get('/api/actualizacion')
-def api_actualizacion():
-    css_cache = os.path.join(DATOS, 'style-override.css')
-    cached_css = ''
-    try:
-        if os.path.exists(css_cache):
-            cached_css = open(css_cache, 'r', encoding='utf-8').read()
-    except Exception:
-        pass
+def _http_get(url, limite, timeout=6):
+    req = urllib.request.Request(url, headers={'User-Agent': 'OdontoRX'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        datos = r.read(limite + 1)
+    if len(datos) > limite:
+        raise ValueError('archivo demasiado grande')
+    return datos
+
+def _ultima_release():
     req = urllib.request.Request(
         f'https://api.github.com/repos/{GITHUB_REPO}/releases/latest',
         headers={'User-Agent': 'OdontoRX', 'Accept': 'application/vnd.github+json'},
     )
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return json.loads(r.read().decode('utf-8'))
+
+def _assets(j):
+    return {str(a.get('name') or '').lower(): str(a.get('browser_download_url') or '')
+            for a in (j.get('assets') or []) if a.get('browser_download_url')}
+
+def _nombre_instalador():
+    return 'odontorx-macos.dmg' if sys.platform == 'darwin' else 'odontorx-windows.exe'
+
+def _firma_de(assets, nombre):
+    url = assets.get(nombre + '.sig')
+    if not url: return ''
+    try: return _http_get(url, 4096).decode('ascii', errors='ignore').strip()
+    except Exception: return ''
+
+@app.get('/api/actualizacion')
+def api_actualizacion():
+    import firma
+    css_cache = os.path.join(DATOS, _CSS_FIRMADO)
+    cached_css = ''
     try:
-        with urllib.request.urlopen(req, timeout=4) as r:
-            j = json.loads(r.read().decode('utf-8'))
+        if FIRMA_PUBLICA and os.path.exists(css_cache):
+            cached_css = open(css_cache, 'r', encoding='utf-8').read()
+    except Exception:
+        pass
+    try:
+        j = _ultima_release()
     except Exception:
         return jsonify(actual=APP_VERSION, nueva=False, estiloCss=cached_css)
     ver = str(j.get('tag_name') or '').lstrip('vV')
@@ -1911,32 +1955,81 @@ def api_actualizacion():
     nueva = bool(ver) and v_new > v_cur
     importante = nueva and (v_new[0] > v_cur[0] or v_new[1] > v_cur[1])
     solo_estilo = nueva and not importante
-    descarga_url = html_url
-    css_url = None
-    want_ext = '.dmg' if sys.platform == 'darwin' else '.exe'
-    for a in (j.get('assets') or []):
-        nm = str(a.get('name') or '').lower()
-        dl = str(a.get('browser_download_url') or '')
-        if nm == 'style-override.css' and dl:
-            css_url = dl
-        elif nm.endswith(want_ext) and dl:
-            descarga_url = dl
+    assets = _assets(j)
+    instalador = _nombre_instalador()
+    # El instalador solo se ofrece si la release trae su firma; se verifica de verdad al descargarlo.
+    instalable = bool(FIRMA_PUBLICA and assets.get(instalador) and assets.get(instalador + '.sig'))
     estilo_css = cached_css
     estilo_auto = False
-    if solo_estilo:
-        src = css_url or f'https://raw.githubusercontent.com/{GITHUB_REPO}/main/visor/style-override.css'
+    # Parche de estilo: solo desde el asset de la release y solo si su firma es valida.
+    # Ya no se usa la rama main como respaldo.
+    if solo_estilo and FIRMA_PUBLICA and assets.get('style-override.css'):
         try:
-            with urllib.request.urlopen(urllib.request.Request(src, headers={'User-Agent': 'OdontoRX'}), timeout=4) as cr:
-                txt = cr.read(131072).decode('utf-8', errors='ignore')
-                if '<script' not in txt.lower():
-                    with open(css_cache, 'w', encoding='utf-8') as f: f.write(txt)
-                    estilo_css = txt
-                    estilo_auto = True
+            datos = _http_get(assets['style-override.css'], 131072, timeout=4)
+            if firma.verificar(FIRMA_PUBLICA, 'style-override.css', datos, _firma_de(assets, 'style-override.css')):
+                txt = datos.decode('utf-8', errors='ignore')
+                with open(css_cache, 'w', encoding='utf-8') as f: f.write(txt)
+                estilo_css = txt
+                estilo_auto = True
         except Exception:
             pass
     return jsonify(actual=APP_VERSION, ultima=ver, nueva=nueva, importante=importante,
                    soloEstilo=solo_estilo, estiloAuto=estilo_auto, estiloCss=estilo_css,
-                   url=html_url, descargaUrl=descarga_url, notas=notas)
+                   instalable=instalable, url=html_url, notas=notas)
+
+def _abrir_instalador(ruta):
+    if sys.platform == 'darwin':
+        subprocess.Popen(['open', ruta])
+    elif sys.platform == 'win32':
+        subprocess.Popen(['explorer', '/select,', ruta])
+
+@app.post('/api/actualizacion/instalar')
+def api_actualizacion_instalar():
+    """Descarga el instalador de la ultima release, verifica la firma del autor y solo entonces lo abre."""
+    import firma, hashlib
+    if not FIRMA_PUBLICA:
+        return jsonify(ok=False, error='Esta copia de OdontoRX no tiene clave de firma configurada.'), 400
+    try:
+        j = _ultima_release()
+    except Exception:
+        return jsonify(ok=False, error='No se pudo consultar GitHub.'), 502
+    ver = str(j.get('tag_name') or '').lstrip('vV')
+    if not (_parse_semver(ver) > _parse_semver(APP_VERSION)):
+        return jsonify(ok=False, error='No hay una versión nueva.'), 409
+    assets = _assets(j)
+    nombre = _nombre_instalador()
+    url = assets.get(nombre)
+    sig = _firma_de(assets, nombre)
+    if not url or not sig:
+        return jsonify(ok=False, error='La versión nueva no viene firmada, así que no se instala.'), 409
+    destino_dir = os.path.join(os.path.expanduser('~'), 'Downloads')
+    if not os.path.isdir(destino_dir):
+        destino_dir = tempfile.gettempdir()
+    final = os.path.join(destino_dir, f"OdontoRX-{ver}{os.path.splitext(nombre)[1]}")
+    tmp = final + '.parcial'
+    h = hashlib.sha256()
+    total = 0
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'OdontoRX'})
+        with urllib.request.urlopen(req, timeout=30) as r, open(tmp, 'wb') as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b: break
+                total += len(b)
+                if total > _LIMITE_INSTALADOR: raise ValueError('demasiado grande')
+                h.update(b); f.write(b)
+    except Exception:
+        try: os.remove(tmp)
+        except Exception: pass
+        return jsonify(ok=False, error='No se pudo descargar la actualización.'), 502
+    if not firma.verificar_huella(FIRMA_PUBLICA, nombre, h.digest(), sig):
+        try: os.remove(tmp)
+        except Exception: pass
+        return jsonify(ok=False, error='La firma no coincide. La descarga se borró y no se instaló nada.'), 409
+    os.replace(tmp, final)
+    try: _abrir_instalador(final)
+    except Exception: pass
+    return jsonify(ok=True, ruta=final, version=ver)
 
 if os.environ.get('RX_SIMULAR') == '1':
     @app.post('/api/_simular')

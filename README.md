@@ -43,5 +43,17 @@ python visor/construir.py
 python launcher.py
 ```
 
+## Actualizaciones firmadas (para el autor)
+
+OdontoRX solo instala una versión nueva, o aplica un parche de estilo, si viene firmado con tu clave. Para activarlo una vez:
+
+1. En tu computador, desde la carpeta del repo: `python visor/firma.py generar`.
+2. Copia la clave **pública** en `FIRMA_PUBLICA` dentro de `visor/app.py` y haz commit.
+3. Guarda la clave **privada** como secreto `ODONTORX_FIRMA_PRIVADA` en GitHub (Settings → Secrets and variables → Actions) y en un lugar seguro. Nunca la subas al repositorio.
+
+Desde entonces, cada release publica junto a cada archivo su `.sig`, y la app descarga el instalador, comprueba la firma y recién ahí lo abre. Si la firma falta o no coincide, no instala nada.
+
+Pruebas: `pip install pytest && python -m pytest tests`.
+
 ## Licencia
 Copyright (C) 2026 icris98 — GNU GPLv3 (ver [LICENSE](LICENSE)).

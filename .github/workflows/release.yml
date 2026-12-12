@@ -21,6 +21,10 @@ jobs:
           brew install libusb
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+      - name: Pruebas
+        run: |
+          pip install pytest
+          python -m pytest -q tests
       - name: Build static HTML
         run: python visor/construir.py
       - name: Build native OdontoRX.app (Swift WKWebView + bundled Python server) and DMG
@@ -48,6 +52,8 @@ jobs:
             --hidden-import objetivo_tono \
             --hidden-import iray_pluto \
             --hidden-import iray_pluto_libusb \
+            --hidden-import firma \
+            --hidden-import cryptography \
             $LIBUSB_BIN \
             --add-data "visor/static:visor/static" \
             --add-data "visor/app.py:visor" \
@@ -91,6 +97,15 @@ jobs:
           PLIST
           codesign --force --deep --sign - "$APP_DIR"
           hdiutil create -volname "OdontoRX" -srcfolder "$APP_DIR" -ov -format UDZO "OdontoRX-macOS.dmg"
+      - name: Firmar DMG y parche de estilo
+        env:
+          ODONTORX_FIRMA_PRIVADA: ${{ secrets.ODONTORX_FIRMA_PRIVADA }}
+        run: |
+          if [ -n "$ODONTORX_FIRMA_PRIVADA" ]; then
+            python visor/firma.py firmar OdontoRX-macOS.dmg visor/style-override.css
+          else
+            echo "::warning::Falta el secreto ODONTORX_FIRMA_PRIVADA: la release sale sin firma y la app no la instalara"
+          fi
       - name: Upload macOS DMG
         uses: actions/upload-artifact@v4
         with:
@@ -104,7 +119,9 @@ jobs:
           generate_release_notes: true
           files: |
             OdontoRX-macOS.dmg
+            OdontoRX-macOS.dmg.sig
             visor/style-override.css
+            visor/style-override.css.sig
 
   build-windows:
     runs-on: windows-latest
@@ -145,6 +162,8 @@ jobs:
             --hidden-import objetivo_tono \
             --hidden-import iray_pluto \
             --hidden-import iray_pluto_libusb \
+            --hidden-import firma \
+            --hidden-import cryptography \
             --collect-binaries libusb_package \
             --add-data "visor/static;visor/static" \
             --add-data "visor/app.py;visor" \
@@ -161,6 +180,16 @@ jobs:
           done
           curl -fsS http://127.0.0.1:5099/api/estado | grep -q '"estado"'
           kill $SRV_PID || true
+      - name: Firmar EXE
+        shell: bash
+        env:
+          ODONTORX_FIRMA_PRIVADA: ${{ secrets.ODONTORX_FIRMA_PRIVADA }}
+        run: |
+          if [ -n "$ODONTORX_FIRMA_PRIVADA" ]; then
+            python visor/firma.py firmar OdontoRX-Windows.exe
+          else
+            echo "::warning::Falta el secreto ODONTORX_FIRMA_PRIVADA: la release sale sin firma y la app no la instalara"
+          fi
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
@@ -172,4 +201,6 @@ jobs:
         with:
           draft: false
           generate_release_notes: true
-          files: OdontoRX-Windows.exe
+          files: |
+            OdontoRX-Windows.exe
+            OdontoRX-Windows.exe.sig

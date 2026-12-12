@@ -374,7 +374,10 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const api=(u,m='GET',b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json():Promise.reject(r.status));
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ESC=0.02,ESCG=false;
-const AJ_DEF=()=>({filtro:'normal',rot:0,flipH:false,flipV:false,inv:false,bri:100,con:100,mm_px:ESC,calibrada:false,medidas:[],anotaciones:[],ia:null});
+const AJ_DEF=()=>({filtro:'normal',rot:0,flipH:false,flipV:false,inv:false,bri:100,con:100,mm_px:ESC,calibrada:false,sin_escala:false,medidas:[],anotaciones:[],ia:null});
+// Imagen importada sin escala y sin calibrar: las medidas van en pixeles, no en mm inventados.
+const sinEscala=a=>!!(a&&a.sin_escala&&!a.calibrada);
+const txtDist=(d,a)=>sinEscala(a)?Math.round(d.px)+' px':d.mm.toFixed(1)+' mm';
 const S={pac:null,est:null,sel:null,ambito:'toma',zoom:1,panX:0,panY:0,sens:parseFloat(localStorage.getItem('visor_sens')||'0.0024')||0.0024,vista:1,modo:null,curPts:[],cmp:false,cmpModo:'lado',cmpZoom:1,cmpPanX:0,cmpPanY:0,cmpSplit:50,cmpEstId:null,cmpTomaId:null,hist:[],histMap:{},iaModo:'clinico',iaBusy:false,iaProg:null,lupa:false,origPreview:false,sonido:localStorage.getItem('visor_sonido')!=='0'};
 const ODO1=[18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28], ODO2=[48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38];
 const piezasTxt=p=>{p=[...new Set(p)].sort((a,b)=>a-b);let o=[],i=0;while(i<p.length){let j=i;while(j+1<p.length&&p[j+1]==p[j]+1)j++;o.push(i==j?p[i]:p[i]+'-'+p[j]);i=j+1}return o.join(' · ')};
@@ -626,7 +629,7 @@ function renderOv(){
     :S.modo==='flecha'?'Flecha: clic en el origen y luego en la punta (Esc cancela)'
     :S.modo==='circulo'?'Círculo: clic en el centro y luego en el borde (Esc cancela)'
     :S.modo==='texto'?'Texto: clic en el punto de la radiografía donde va la etiqueta'
-    :`Filtro: ${a.filtro} · Escala: ${(a.mm_px*1000).toFixed(1)} µm/px (${a.calibrada?'calibrada en esta toma':ESCG?'calibrada para el sensor':'sensor 20 µm'})`+(a.medidas.length?` · ${a.medidas.length} medida${a.medidas.length==1?'':'s'}`:'')+(a.anotaciones.length?` · ${a.anotaciones.length} anot.`:'');
+    :`Filtro: ${a.filtro} · `+(sinEscala(a)?'Escala: desconocida (imagen importada). Calibra con una lima o implante de largo conocido para medir en mm':`Escala: ${(a.mm_px*1000).toFixed(1)} µm/px (${a.calibrada?'calibrada en esta toma':ESCG?'calibrada para el sensor':'sensor 20 µm'})`)+(a.medidas.length?` · ${a.medidas.length} medida${a.medidas.length==1?'':'s'}`:'')+(a.anotaciones.length?` · ${a.anotaciones.length} anot.`:'');
   oc.textContent=hint;oc.classList.toggle('cal',!!S.modo);
 }
 
@@ -801,7 +804,7 @@ function renderSvg(){
     }
     for(const q of P)g+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="6" fill="${col}" stroke="#0A0E16" stroke-width="2"/>`;
     if(P.length>=2&&cerrado){
-      const d=distMm(pts,im,a.mm_px),txt=d.mm.toFixed(1)+' mm';
+      const d=distMm(pts,im,a.mm_px),txt=txtDist(d,a);
       const mid=P.length>2?P[P.length>>1]:[(P[0][0]+P[1][0])/2,(P[0][1]+P[1][1])/2];
       g+=pill(mid[0],mid[1]-Math.min(w,h)/22,txt,'rgba(10,14,22,.9)','#E0F2FE',col);
     }
@@ -863,8 +866,8 @@ function abrirItemPop(tipo,idx,cx,cy){
   pop.style.left=x+'px';pop.style.top=y+'px';
   if(tipo==='med'){
     const m=a.medidas[idx];if(!m)return;
-    const d=distMm(m.pts,$('#mainimg'),a.mm_px).mm.toFixed(1);
-    pop.innerHTML=`<span style="font-size:11px;color:var(--muted);padding:0 6px">${d} mm</span><button type="button" class="del" id="ipDel">Eliminar</button>`;
+    const d=txtDist(distMm(m.pts,$('#mainimg'),a.mm_px),a);
+    pop.innerHTML=`<span style="font-size:11px;color:var(--muted);padding:0 6px">${d}</span><button type="button" class="del" id="ipDel">Eliminar</button>`;
     pop.classList.add('on');
     $('#ipDel').onclick=()=>{a.medidas.splice(idx,1);t.ajustes=a;guardaAjustes(true);cerrarItemPop();renderSvg();renderOv();toast('Medida eliminada');};
   }else if(tipo==='anot'){
@@ -1297,7 +1300,8 @@ $('#mcDef').onclick=async()=>{const t=sel();if(!t)return;await api('/api/escala'
 $('#mcOk').onclick=async()=>{
   const mm=parseFloat($('#mcMm').value),t=sel();
   if(!t||!mm||mm<=0||calPxPend<5)return;
-  const v=mm/calPxPend,todas=$('#mcTodas').checked;
+  // Una imagen importada no es del sensor: su calibracion vale solo para esa toma.
+  const v=mm/calPxPend,todas=$('#mcTodas').checked&&!(t.ajustes&&t.ajustes.sin_escala);
   if(todas){await api('/api/escala','POST',{mm_px:v});ESC=v;ESCG=true;}
   t.ajustes=ajDe(t);t.ajustes.mm_px=v;t.ajustes.calibrada=!todas;
   guardaAjustes(true);$('#modCal').classList.remove('on');setModo(null);renderSvg();renderOv();toast(todas?'Escala del sensor calibrada: '+(v*1000).toFixed(1)+' µm/px, vale para todas las tomas':'Toma calibrada a '+mm+' mm');
@@ -1653,11 +1657,21 @@ async function comprobarActualizacion(manual){
     if(r.estiloAuto){toast('Estilos actualizados automáticamente a v'+r.ultima,4000);if(!manual)return;}
     if(r.nueva&&(r.importante||manual)){
       $('#updTit').textContent='Nueva versión de OdontoRX (v'+r.ultima+')';
-      $('#updSub').textContent='Tienes instalada la versión v'+r.actual+'. ¿Quieres actualizar ahora?';
+      $('#updSub').textContent='Tienes instalada la versión v'+r.actual+'. '+(r.instalable?'¿Quieres actualizar ahora?':'Esta versión no se puede verificar como firmada por el autor, así que no se instalará desde aquí.');
       $('#updNotas').textContent=(r.notas||'').replace(/^#+\s*/gm,'').trim()||'Mejoras generales y correcciones respecto a la versión anterior.';
       $('#modUpd').classList.add('on');
+      $('#updOk').style.display=r.instalable?'':'none';
       $('#updNo').onclick=()=>$('#modUpd').classList.remove('on');
-      $('#updOk').onclick=()=>{$('#modUpd').classList.remove('on');window.open(r.descargaUrl||r.url,'_blank','noopener');};
+      // La app descarga el instalador, comprueba la firma del autor y solo entonces lo abre.
+      $('#updOk').onclick=async()=>{
+        $('#updOk').disabled=true;toast('Descargando y verificando la actualización…',6000);
+        try{
+          const x=await fetch('/api/actualizacion/instalar',{method:'POST'}).then(z=>z.json());
+          if(x.ok){$('#modUpd').classList.remove('on');toast('Actualización v'+x.version+' verificada. Se abrió el instalador; cierra OdontoRX y sigue sus pasos.',8000);}
+          else toast(x.error||'No se pudo instalar la actualización',6000,true);
+        }catch(_){toast('No se pudo instalar la actualización',6000,true);}
+        $('#updOk').disabled=false;
+      };
     }else if(manual){
       toast('Ya tienes la última versión instalada (v'+(r.actual||'1.1.0')+')',3200);
     }
