@@ -45,7 +45,7 @@ python launcher.py
 
 ## Actualizaciones firmadas (para el autor)
 
-OdontoRX solo instala una versión nueva, o aplica un parche de estilo, si viene firmado con tu clave. Para activarlo una vez:
+OdontoRX solo instala una versión nueva, o aplica un parche de estilo, si viene firmado con tu clave. Los pasos completos, con los comandos para Mac, están en [ACTUALIZACIONES_FIRMADAS.md](ACTUALIZACIONES_FIRMADAS.md). En resumen:
 
 1. En tu computador, desde la carpeta del repo: `python visor/firma.py generar`.
 2. Copia la clave **pública** en `FIRMA_PUBLICA` dentro de `visor/app.py` y haz commit.
