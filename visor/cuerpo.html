@@ -916,6 +916,9 @@ function medirClick(e){
       const d=distMm(S.curPts,$('#mainimg'),1);
       calPxPend=d.px;S.curPts=[];
       if(calPxPend<5){toast('Marca dos puntos más separados');renderSvg();return;}
+      // En una imagen importada sin escala, la calibracion vale solo para esta toma: la casilla lo muestra.
+      const se=!!(t.ajustes&&t.ajustes.sin_escala&&!t.ajustes.calibrada),cb=$('#mcTodas');
+      if(se){cb.checked=false;cb.disabled=true;}else if(cb.disabled){cb.disabled=false;cb.checked=true;}
       $('#mcMm').value='21';$('#modCal').classList.add('on');$('#mcMm').focus();
     }
   }else if(S.modo==='flecha'){
