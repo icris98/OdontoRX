@@ -317,6 +317,14 @@
     <input type="file" id="impArchivo" accept="image/*,.dcm,.ima,.rvg,.tif,.tiff" multiple hidden>
     <label class="chk-fld" style="margin:0"><input type="checkbox" id="fSonido" checked>Sonido suave al capturar</label>
   </div>
+  <div style="margin-top:10px;padding:9px 11px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+    <span style="font-size:11.5px;color:var(--muted)">¿Otro sensor USB o archivo no abre? <b style="color:var(--ink)">Diagnóstico sin datos de pacientes:</b></span>
+    <div style="display:flex;gap:6px">
+      <button type="button" class="btn sm" id="fDiagUsbBtn">Diagnosticar USB</button>
+      <button type="button" class="btn sm" id="fDiagArchBtn">Diagnosticar archivo…</button>
+      <input type="file" id="diagArchivo" hidden>
+    </div>
+  </div>
   <div class="mfoot"><button class="btn" id="fCan">Cerrar</button><button class="btn pri" id="fOk">Guardar carpeta</button></div>
 </div></div>
 
@@ -1447,6 +1455,21 @@ $('#fOk').onclick=async()=>{
 };
 $('#fImpBtn').onclick=()=>{$('#modFuentes').classList.remove('on');$('#impArchivo').click();};
 $('#impArchivo').onchange=e=>{if(e.target.files&&e.target.files.length)subirImagenes(e.target.files);e.target.value='';};
+async function generarDiagRx(file){
+  const fd=new FormData();
+  if(file)fd.append('archivo',file);
+  try{
+    toast('Generando diagnóstico anónimo…');
+    const r=await fetch('/api/diagnostico',{method:'POST',body:fd});
+    const j=await r.json();
+    if(!r.ok||!j.url)throw new Error(j.error||r.status);
+    location=j.url;
+    toast('Diagnóstico sin datos de pacientes listo para enviar',5000);
+  }catch(err){toast('No se pudo generar diagnóstico: '+err.message,4000);}
+}
+if($('#fDiagUsbBtn'))$('#fDiagUsbBtn').onclick=()=>generarDiagRx(null);
+if($('#fDiagArchBtn'))$('#fDiagArchBtn').onclick=()=>$('#diagArchivo').click();
+if($('#diagArchivo'))$('#diagArchivo').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)generarDiagRx(f);};
 
 async function abrirModIa(){
   $('#iaKey').value='';$('#iaCfgSt').textContent='Comprobando…';$('#modIa').classList.add('on');

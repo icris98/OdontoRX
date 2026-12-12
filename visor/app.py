@@ -1000,6 +1000,171 @@ def sensor_reconectar():
     _forzar_reconectar.set()
     return jsonify({'ok': True})
 
+_ult_diag = {'bytes': b'{}'}
+
+def _limpiar_desc_usb(s):
+    s = str(s or '').strip()
+    # Oculta cualquier secuencia alfanumérica larga tipo número de serie
+    s = re.sub(r'\b[A-Za-z0-9]{9,}\b', '[ID]', s)
+    return s[:48]
+
+def _diagnosticar_usb_anonimo():
+    dispositivos = []
+    vistos = set()
+    try:
+        import usb.core, usb.util
+        for dev in (usb.core.find(find_all=True) or []):
+            vid = int(getattr(dev, 'idVendor', 0) or 0)
+            pid = int(getattr(dev, 'idProduct', 0) or 0)
+            cls = int(getattr(dev, 'bDeviceClass', 0) or 0)
+            if not vid or cls == 9 or vid == 0x05AC:
+                continue
+            key = (vid, pid)
+            if key in vistos:
+                continue
+            vistos.add(key)
+            fab, prod = '', ''
+            try:
+                if getattr(dev, 'iManufacturer', 0):
+                    fab = _limpiar_desc_usb(usb.util.get_string(dev, dev.iManufacturer))
+            except Exception:
+                pass
+            try:
+                if getattr(dev, 'iProduct', 0):
+                    prod = _limpiar_desc_usb(usb.util.get_string(dev, dev.iProduct))
+            except Exception:
+                pass
+            dispositivos.append({
+                'vid_hex': f'0x{vid:04x}',
+                'pid_hex': f'0x{pid:04x}',
+                'usb_class': cls,
+                'fabricante': fab,
+                'producto': prod,
+            })
+    except Exception:
+        pass
+
+    if sys.platform == 'darwin' and not dispositivos:
+        try:
+            out = subprocess.run(['ioreg', '-p', 'IOUSB', '-l', '-w0'], capture_output=True, text=True, timeout=4).stdout
+            for bloque in out.split('+-o '):
+                m_vid = re.search(r'"idVendor"\s*=\s*(\d+)', bloque)
+                m_pid = re.search(r'"idProduct"\s*=\s*(\d+)', bloque)
+                if not m_vid or not m_pid:
+                    continue
+                vid, pid = int(m_vid.group(1)), int(m_pid.group(1))
+                if vid == 0x05AC or (vid, pid) in vistos:
+                    continue
+                vistos.add((vid, pid))
+                m_vn = re.search(r'"USB Vendor Name"\s*=\s*"([^"]*)"', bloque)
+                m_pn = re.search(r'"USB Product Name"\s*=\s*"([^"]*)"', bloque)
+                dispositivos.append({
+                    'vid_hex': f'0x{vid:04x}',
+                    'pid_hex': f'0x{pid:04x}',
+                    'fabricante': _limpiar_desc_usb(m_vn.group(1) if m_vn else ''),
+                    'producto': _limpiar_desc_usb(m_pn.group(1) if m_pn else ''),
+                })
+        except Exception:
+            pass
+    return dispositivos
+
+def _diagnosticar_archivo_anonimo(raw_bytes, nombre_original=''):
+    ext = os.path.splitext(os.path.basename(nombre_original or '').lower())[1][:12] or '(sin_ext)'
+    firma_hex = ' '.join(f'{b:02X}' for b in raw_bytes[:12])
+    tiene_dicm = len(raw_bytes) > 132 and raw_bytes[128:132] == b'DICM'
+    info = {
+        'extension': ext,
+        'bytes': len(raw_bytes),
+        'firma_12b_hex': firma_hex,
+        'preambulo_dicm': tiene_dicm,
+    }
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            info['pil'] = {
+                'reconocido': True,
+                'formato': im.format,
+                'modo': im.mode,
+                'ancho': im.width,
+                'alto': im.height,
+            }
+    except Exception:
+        info['pil'] = {'reconocido': False}
+
+    # Lista blanca estricta de etiquetas técnicas DICOM (CERO 0010,* paciente, CERO clínica, CERO nombre de archivo, CERO píxeles)
+    try:
+        import pydicom
+        ds = pydicom.dcmread(io.BytesIO(raw_bytes), stop_before_pixels=True, force=tiene_dicm or ext in ('.dcm', '.ima', '.rvg'))
+        if hasattr(ds, 'Rows') or hasattr(ds, 'SOPClassUID') or tiene_dicm:
+            def _s(attr, lim=80):
+                v = getattr(ds, attr, None)
+                return str(v).strip()[:lim] if v is not None and str(v).strip() != '' else None
+            ts_uid = None
+            try:
+                ts_uid = str(ds.file_meta.TransferSyntaxUID)
+            except Exception:
+                pass
+            info['dicom_tecnico'] = {
+                'transfer_syntax_uid': ts_uid,
+                'sop_class_uid': _s('SOPClassUID'),
+                'modality': _s('Modality', 24),
+                'manufacturer': _s('Manufacturer'),
+                'manufacturer_model': _s('ManufacturerModelName'),
+                'rows': _s('Rows', 16),
+                'columns': _s('Columns', 16),
+                'number_of_frames': _s('NumberOfFrames', 16),
+                'bits_allocated': _s('BitsAllocated', 16),
+                'bits_stored': _s('BitsStored', 16),
+                'pixel_representation': _s('PixelRepresentation', 16),
+                'photometric_interpretation': _s('PhotometricInterpretation', 32),
+                'pixel_spacing': _s('PixelSpacing', 48),
+                'imager_pixel_spacing': _s('ImagerPixelSpacing', 48),
+                'etiquetas_presentes_hex': [f'{el.tag.group:04X},{el.tag.element:04X}' for el in list(ds)[:140]],
+            }
+    except ImportError:
+        if tiene_dicm or ext in ('.dcm', '.ima', '.rvg'):
+            try:
+                arr_d, mm_d = _decodificar_dicom_2d_fallback(raw_bytes)
+                info['dicom_tecnico'] = {
+                    'rows': str(arr_d.shape[0]),
+                    'columns': str(arr_d.shape[1]),
+                    'mm_px_detectado': mm_d,
+                }
+            except Exception as e:
+                info['dicom_error'] = str(e)[:120]
+    except Exception:
+        pass
+    return info
+
+@app.post('/api/diagnostico')
+def crear_diagnostico_anonimo():
+    muestra = None
+    fs = request.files.get('archivo')
+    if fs and fs.filename:
+        raw_b = fs.read(64 * 1024 * 1024)
+        muestra = _diagnosticar_archivo_anonimo(raw_b, fs.filename)
+    rep = {
+        'programa': 'OdontoRX',
+        'version': APP_VERSION,
+        'sistema': sys.platform,
+        'privacidad': '100% anonimo: sin nombres de paciente, sin numeros de serie, sin rutas personales y sin imagenes',
+        'estado_sensor_actual': {
+            'estado': captura_msg.get('estado'),
+        },
+        'dispositivos_usb_detectados': _diagnosticar_usb_anonimo(),
+        'muestra_archivo': muestra,
+    }
+    _ult_diag['bytes'] = json.dumps(rep, ensure_ascii=False, indent=2).encode('utf-8')
+    return jsonify({'ok': True, 'url': f'/api/diagnostico.json?t={int(time.time())}'})
+
+@app.get('/api/diagnostico.json')
+def descargar_diagnostico_anonimo():
+    return send_file(
+        io.BytesIO(_ult_diag['bytes']),
+        mimetype='application/json',
+        as_attachment=True,
+        download_name='diagnostico_sensor_odontorx.json',
+    )
+
 @app.get('/api/ia/config')
 def ia_config_get():
     cfg = leer_ia_cfg()
@@ -1710,7 +1875,7 @@ def estudio_pdf(eid):
     return send_file(buf, mimetype='application/pdf', as_attachment=True,
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
-APP_VERSION = '1.1.0'
+APP_VERSION = '1.2.0'
 GITHUB_REPO = 'icris98/OdontoRX'
 
 def _parse_semver(s):
