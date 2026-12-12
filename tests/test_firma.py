@@ -80,7 +80,7 @@ def rx(app_mod, monkeypatch):
 
 
 def _get(mod):
-    return mod.app.test_client().get('/api/actualizacion').get_json()
+    return mod.app.test_client().get('/api/actualizacion', headers={'X-RX-Token': mod.RX_TOKEN}).get_json()
 
 
 def test_css_firmado_se_aplica(rx):
@@ -142,7 +142,7 @@ def instalar(app_mod, monkeypatch, tmp_path):
 def test_instalador_firmado_se_guarda_y_abre(instalar):
     mod, priv, preparar, abiertos, home = instalar
     preparar(b'DMG-REAL', firma.firmar(priv, 'OdontoRX-macOS.dmg', b'DMG-REAL'))
-    r = mod.app.test_client().post('/api/actualizacion/instalar')
+    r = mod.app.test_client().post('/api/actualizacion/instalar', headers={'X-RX-Token': mod.RX_TOKEN})
     assert r.status_code == 200 and r.get_json()['ok']
     assert abiertos and open(abiertos[0], 'rb').read() == b'DMG-REAL'
 
@@ -150,6 +150,6 @@ def test_instalador_firmado_se_guarda_y_abre(instalar):
 def test_instalador_alterado_se_borra_y_no_abre(instalar):
     mod, priv, preparar, abiertos, home = instalar
     preparar(b'DMG-CAMBIADO', firma.firmar(priv, 'OdontoRX-macOS.dmg', b'DMG-REAL'))
-    r = mod.app.test_client().post('/api/actualizacion/instalar')
+    r = mod.app.test_client().post('/api/actualizacion/instalar', headers={'X-RX-Token': mod.RX_TOKEN})
     assert r.status_code == 409 and not abiertos
     assert os.listdir(home / 'Downloads') == []

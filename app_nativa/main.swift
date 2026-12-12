@@ -2,6 +2,7 @@
 import Cocoa
 import WebKit
 import Darwin
+import Security
 
 func puertoLibre(desde inicio: UInt16 = 5055) -> UInt16 {
     for p in inicio..<(inicio + 30) {
@@ -30,6 +31,19 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     var destino: URL?
     let puerto: UInt16 = puertoLibre()
     var baseURL: URL { URL(string: "http://127.0.0.1:\(puerto)/")! }
+    // Clave de esta sesion: solo la conocen esta app y el motor que arranca. Sin ella el motor
+    // rechaza cualquier peticion (paginas web abiertas en el navegador u otros programas).
+    let clave: String = {
+        var b = [UInt8](repeating: 0, count: 32)
+        if SecRandomCopyBytes(kSecRandomDefault, b.count, &b) != errSecSuccess {
+            b = (0..<32).map { _ in UInt8.random(in: 0...255) }
+        }
+        return Data(b).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }()
+    var entradaURL: URL { URL(string: "http://127.0.0.1:\(puerto)/?t=\(clave)")! }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         armarMenu()
@@ -71,7 +85,7 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
                 Thread.sleep(forTimeInterval: 0.08)
             }
             DispatchQueue.main.async {
-                self.web.load(URLRequest(url: self.baseURL))
+                self.web.load(URLRequest(url: self.entradaURL))
             }
         }
     }
@@ -82,13 +96,24 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             var req = URLRequest(url: u)
             req.httpMethod = "POST"
             req.timeoutInterval = 5
+            req.setValue(self.clave, forHTTPHeaderField: "X-RX-Token")
             URLSession.shared.dataTask(with: req).resume()
         }
     }
 
     func arriba() -> Bool {
         guard let u = URL(string: "http://127.0.0.1:\(puerto)/api/estado") else { return false }
-        return (try? Data(contentsOf: u)) != nil
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 1
+        req.setValue(clave, forHTTPHeaderField: "X-RX-Token")
+        let listo = DispatchSemaphore(value: 0)
+        var ok = false
+        URLSession.shared.dataTask(with: req) { _, resp, _ in
+            ok = (resp as? HTTPURLResponse)?.statusCode == 200
+            listo.signal()
+        }.resume()
+        _ = listo.wait(timeout: .now() + 2)
+        return ok
     }
 
     func arrancarServidor() {
@@ -100,6 +125,7 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         var env = ProcessInfo.processInfo.environment
         env["RX_PUERTO"] = "\(puerto)"
         env["RX_SOLO_SERVIDOR"] = "1"
+        env["RX_TOKEN"] = clave
 
         if fm.isExecutableFile(atPath: bundledBin.path) {
             p.executableURL = bundledBin
@@ -170,7 +196,9 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if let u = navigationAction.request.url, let host = u.host, host != "127.0.0.1" && host != "localhost" {
+        // Dentro de la ventana solo se navega por el motor propio (mismo host y puerto).
+        if let u = navigationAction.request.url, let host = u.host,
+           (host != "127.0.0.1" && host != "localhost") || (u.port.map { UInt16($0) } ?? 80) != puerto {
             NSWorkspace.shared.open(u)
             decisionHandler(.cancel)
             return

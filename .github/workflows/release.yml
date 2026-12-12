@@ -61,13 +61,15 @@ jobs:
             launcher.py
 
           # Smoke test del motor empaquetado antes de armar el DMG
-          RX_SIN_SENSOR=1 RX_PUERTO=5099 ./dist/odonto-rx-server/odonto-rx-server --server-only &
+          RX_SIN_SENSOR=1 RX_PUERTO=5099 RX_TOKEN=humo ./dist/odonto-rx-server/odonto-rx-server --server-only &
           SRV_PID=$!
           for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:5099/api/estado >/dev/null 2>&1; then break; fi
+            if curl -fsS -H 'X-RX-Token: humo' http://127.0.0.1:5099/api/estado >/dev/null 2>&1; then break; fi
             sleep 0.25
           done
-          curl -fsS http://127.0.0.1:5099/api/estado | grep -q '"estado"'
+          curl -fsS -H 'X-RX-Token: humo' http://127.0.0.1:5099/api/estado | grep -q '"estado"'
+          # Sin la clave de sesion el motor no debe responder datos
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5099/api/pacientes)" = "403"
           kill $SRV_PID || true
 
           # Ensamblar bundle nativo macOS (Cocoa + WKWebView)
@@ -172,13 +174,15 @@ jobs:
           mv dist/OdontoRX.exe OdontoRX-Windows.exe
 
           # Smoke test del ejecutable Windows antes de publicar
-          RX_SIN_SENSOR=1 RX_PUERTO=5099 ./OdontoRX-Windows.exe --server-only &
+          RX_SIN_SENSOR=1 RX_PUERTO=5099 RX_TOKEN=humo ./OdontoRX-Windows.exe --server-only &
           SRV_PID=$!
           for i in $(seq 1 50); do
-            if curl -fsS http://127.0.0.1:5099/api/estado >/dev/null 2>&1; then break; fi
+            if curl -fsS -H 'X-RX-Token: humo' http://127.0.0.1:5099/api/estado >/dev/null 2>&1; then break; fi
             sleep 0.3
           done
-          curl -fsS http://127.0.0.1:5099/api/estado | grep -q '"estado"'
+          curl -fsS -H 'X-RX-Token: humo' http://127.0.0.1:5099/api/estado | grep -q '"estado"'
+          # Sin la clave de sesion el motor no debe responder datos
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5099/api/pacientes)" = "403"
           kill $SRV_PID || true
       - name: Firmar EXE
         shell: bash

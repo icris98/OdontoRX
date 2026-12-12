@@ -1,12 +1,12 @@
 """Visor de RX (Mac): servidor local + captura del sensor iRay Pluto + filtros 16-bit + calibracion mm + PDF de clinica.
 Ejecutar:  ./venv/bin/python IRAY_sensor_propio/visor/app.py   y abrir http://127.0.0.1:5055
 Datos en visor/datos/ (base SQLite + imagenes + clinica.json)."""
-import atexit, base64, glob, io, json, math, os, re, shutil, signal, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
+import atexit, base64, glob, hmac, logging, secrets, io, json, math, os, re, shutil, signal, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
 from datetime import datetime
 from xml.sax.saxutils import escape as xml_esc
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
-from flask import Flask, jsonify, request, send_file, send_from_directory, abort
+from flask import Flask, jsonify, make_response, redirect, request, send_file, send_from_directory, abort
 
 FROZEN = getattr(sys, 'frozen', False)
 BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,6 +31,15 @@ def _default_data_dir():
     return os.path.join(base, 'OdontoRX')
 
 DATOS = os.environ.get('RX_DATOS', _default_data_dir())
+if os.name != 'nt':
+    # Mac/Linux: todo lo que crea la app (radiografias, base de pacientes, ajustes, temporales)
+    # queda legible solo por el usuario que la usa, no por otros usuarios del equipo.
+    # En Windows la carpeta %LOCALAPPDATA% ya es privada de cada usuario.
+    os.umask(0o077)
+os.makedirs(DATOS, exist_ok=True)
+if os.name != 'nt':
+    try: os.chmod(DATOS, 0o700)   # tambien en instalaciones antiguas, creadas antes con permisos abiertos
+    except OSError: pass
 os.makedirs(os.path.join(DATOS, 'tomas'), exist_ok=True)
 os.makedirs(os.path.join(DATOS, 'sin_estudio'), exist_ok=True)
 os.makedirs(os.path.join(DATOS, 'calibracion'), exist_ok=True)
@@ -766,12 +775,14 @@ class VigilanteCarpeta(threading.Thread):
                             with open(src, 'rb') as fh:
                                 raw_b = fh.read()
                             importar_archivo_bytes(raw_b, fn)
-                            proc_dir = os.path.join(ruta, 'procesadas')
+                            # El original ya importado se guarda en la carpeta privada de la app,
+                            # no en el Escritorio (que puede sincronizarse con iCloud u OneDrive).
+                            proc_dir = os.path.join(DATOS, 'originales_importados')
                             os.makedirs(proc_dir, exist_ok=True)
                             dest_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{fn}"
                             shutil.move(src, os.path.join(proc_dir, dest_name))
                         except Exception as e:
-                            print('hotfolder error:', fn, repr(e), flush=True)
+                            print('hotfolder error:', os.path.splitext(fn)[1] or 'archivo', type(e).__name__, flush=True)
             except Exception:
                 pass
             time.sleep(1.2)
@@ -959,8 +970,92 @@ def listar_sin_estudio():
             out.append({'carpeta': nom, 'fecha': nom[:8] + ' ' + nom[9:15] if len(nom) >= 15 else nom})
     return out
 
+# ---------------- acceso al servidor local ----------------
+# El servidor solo escucha en 127.0.0.1, pero eso no basta: cualquier pagina web abierta en el
+# navegador, u otro programa del equipo, puede hacerle peticiones. Por eso:
+#  1. Solo se aceptan nombres de host locales (frena el "DNS rebinding").
+#  2. Se rechaza todo lo que venga de otro sitio u otro puerto (cabeceras Origin y Sec-Fetch-Site).
+#  3. Cada peticion debe traer la clave de esta sesion: en una cookie (la ventana de la app) o en la
+#     cabecera X-RX-Token (la app nativa). La clave cambia en cada arranque y solo la conocen quien
+#     arranca el servidor y la ventana, que la recibe una sola vez en /?t=CLAVE.
+RX_TOKEN = os.environ.get('RX_TOKEN') or secrets.token_urlsafe(32)
+COOKIE_SESION = 'rx_sesion'
+HOSTS_LOCALES = {'127.0.0.1', 'localhost', '[::1]', '::1'}
+
+class _SinDatosSensibles(logging.Filter):
+    """Quita la clave de sesion de lo que se escribe en el registro (odontorx.log)."""
+    def filter(self, rec):
+        try:
+            msg = rec.getMessage()
+        except Exception:
+            return True
+        if RX_TOKEN in msg or 't=' in msg:
+            rec.msg = re.sub(r'([?&]t=)[^&\s"]+', r'\1***', msg).replace(RX_TOKEN, '***')
+            rec.args = ()
+        return True
+
+for _nom in ('werkzeug', 'flask.app'):
+    logging.getLogger(_nom).addFilter(_SinDatosSensibles())
+# Cada peticion (con numeros de paciente y estudio) no se anota en el registro salvo que se pida.
+if os.environ.get('RX_LOG_PETICIONES') != '1':
+    logging.getLogger('werkzeug').setLevel(logging.WARNING)
+
+def _host_sin_puerto(h):
+    h = (h or '').strip().lower()
+    if h.startswith('['):
+        return h[:h.find(']') + 1] if ']' in h else h
+    return h.rsplit(':', 1)[0] if h.count(':') == 1 else h
+
+def _clave_ok(v):
+    return bool(v) and hmac.compare_digest(str(v).encode(), RX_TOKEN.encode())
+
+def _rechazo(motivo):
+    if request.path == '/' or not (request.path.startswith('/api/') or request.path.startswith('/img/')):
+        html = ('<body style="font:600 15px -apple-system,Segoe UI,sans-serif;background:#0A0A0A;color:#9A9A9A;'
+                'display:grid;place-items:center;height:100vh;margin:0">Abre OdontoRX desde su icono.</body>')
+        r = make_response(html, 403)
+    else:
+        r = make_response(jsonify(error='acceso denegado', motivo=motivo), 403)
+    return r
+
+@app.before_request
+def _proteger_servidor_local():
+    if _host_sin_puerto(request.host) not in HOSTS_LOCALES:
+        return _rechazo('host')
+    if (request.headers.get('Sec-Fetch-Site') or '').lower() in ('cross-site', 'same-site'):
+        return _rechazo('origen')
+    origen = request.headers.get('Origin')
+    if origen is not None and origen.rstrip('/').lower() != request.host_url.rstrip('/').lower():
+        return _rechazo('origen')
+    if _clave_ok(request.headers.get('X-RX-Token')) or _clave_ok(request.cookies.get(COOKIE_SESION)):
+        return None
+    if request.path == '/' and request.method == 'GET' and _clave_ok(request.args.get('t')):
+        return None
+    return _rechazo('clave')
+
+@app.after_request
+def _cabeceras_seguras(r):
+    r.headers['X-Content-Type-Options'] = 'nosniff'
+    r.headers['X-Frame-Options'] = 'DENY'
+    r.headers['Referrer-Policy'] = 'no-referrer'
+    r.headers.setdefault('Content-Security-Policy', "frame-ancestors 'none'")
+    # Las radiografias e informes no se guardan en la cache del navegador ni de la ventana.
+    r.headers['Cache-Control'] = 'no-store'
+    r.headers.pop('Access-Control-Allow-Origin', None)
+    return r
+
 @app.get('/')
-def index(): return send_from_directory(app.static_folder, 'index.html')
+def index():
+    if request.args.get('t') is not None:
+        # Guarda la clave en una cookie que solo viaja a este servidor y quita la clave de la direccion.
+        r = redirect('/', code=303)
+        r.set_cookie(COOKIE_SESION, RX_TOKEN, httponly=True, samesite='Strict', path='/')
+        return r
+    return send_from_directory(app.static_folder, 'index.html')
+
+def url_de_entrada(puerto):
+    """Direccion con la que la ventana o el navegador abren la app por primera vez."""
+    return f'http://127.0.0.1:{puerto}/?t={RX_TOKEN}'
 
 @app.get('/api/estado')
 def estado():
@@ -1520,7 +1615,7 @@ def _llamar_gemini(api_key, b64_img, prompt, pref_modelo='auto', on_etapa=None):
         if on_etapa:
             pct = 30 if idx == 0 else min(58, 30 + idx * 14)
             on_etapa(pct, f'Analizando con {modelo}…', modelo)
-        url = f'https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={api_key}'
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent'
         payload = {
             'contents': [{
                 'parts': [
@@ -1532,7 +1627,7 @@ def _llamar_gemini(api_key, b64_img, prompt, pref_modelo='auto', on_etapa=None):
         }
         req = urllib.request.Request(
             url, data=json.dumps(payload).encode('utf-8'),
-            headers={'Content-Type': 'application/json'}, method='POST'
+            headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key}, method='POST'
         )
         try:
             with urllib.request.urlopen(req, timeout=22) as resp:
@@ -2055,4 +2150,6 @@ def iniciar_servicios():
 
 if __name__ == '__main__':
     iniciar_servicios()
-    app.run('127.0.0.1', int(os.environ.get('RX_PUERTO', 5055)), threaded=True, use_reloader=False)
+    _p = int(os.environ.get('RX_PUERTO', 5055))
+    print('Abre:', url_de_entrada(_p), flush=True)
+    app.run('127.0.0.1', _p, threaded=True, use_reloader=False)
