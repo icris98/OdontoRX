@@ -1037,7 +1037,7 @@ def _proteger_servidor_local():
 def _cabeceras_seguras(r):
     r.headers['X-Content-Type-Options'] = 'nosniff'
     r.headers['X-Frame-Options'] = 'DENY'
-    r.headers['Referrer-Policy'] = 'no-referrer'
+    r.headers['Referrer-Policy'] = 'same-origin'
     r.headers.setdefault('Content-Security-Policy', "frame-ancestors 'none'")
     # Las radiografias e informes no se guardan en la cache del navegador ni de la ventana.
     r.headers['Cache-Control'] = 'no-store'
