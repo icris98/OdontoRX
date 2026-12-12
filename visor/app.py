@@ -1893,7 +1893,7 @@ APP_VERSION = '1.3.0'
 GITHUB_REPO = 'icris98/OdontoRX'
 # Clave publica ed25519 del autor (base64). Se genera con:  python visor/firma.py generar
 # Mientras este vacia, la app no aplica estilos remotos ni instala nada: solo avisa de la version nueva.
-FIRMA_PUBLICA = ''
+FIRMA_PUBLICA = 'SfRgiBNg96Hr5ubcvUrmhzy/oVa+zNtfaq3jxk1I6lo='
 _CSS_FIRMADO = 'style-override.firmado.css'   # cache local; solo se escribe despues de verificar la firma
 _LIMITE_INSTALADOR = 800 * 1024 * 1024
 
