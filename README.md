@@ -24,7 +24,7 @@
 - **En Windows (10 / 11):** descarga `OdontoRX-Windows.exe` y haz doble clic. *(Si SmartScreen avisa: Más información → Ejecutar de todas formas).*
 
 ## Qué incluye
-- **Sensor USB iRay Pluto y carpeta vigilada:** captura directa en Mac y Windows o importación automática de imágenes.
+- **Sensor USB iRay Pluto, DICOM 2D y carpeta vigilada:** captura directa en Mac y Windows (libusb / FTDI D2XX), lectura de radiografías DICOM periapicales (`.dcm`, `.ima`, `.rvg`) y PNG/JPG/TIFF de 16 bits, o importación automática por carpeta vigilada.
 - **Filtros clínicos de 16 bits:** Normal, Endo, Caries, Perio, Nitidez y Relieve, con lupa y ajuste fino de contraste.
 - **Medidas calibradas en mm:** medición directa de conductos y lesiones.
 - **Asistente de IA opcional:** sin claves incluidas; cada usuario puede agregar su propia clave API de Gemini u OpenRouter (guardada solo en su equipo).

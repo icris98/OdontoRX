@@ -564,7 +564,7 @@ body{background:var(--bg);color:var(--ink)}
 </style></head><body>
 <div class="top">
   <button class="btn sm mob-only" id="btnMobPac" title="Pacientes e historial"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <div class="logo"><i style="font-size:11px;letter-spacing:.02em">RX</i>Visor</div>
+  <div class="logo" id="logoVer" title="OdontoRX · Clic para buscar actualizaciones" style="cursor:pointer"><i style="font-size:11px;letter-spacing:.02em">RX</i>OdontoRX<small id="verPill" style="font-size:10px;color:var(--muted);font-weight:600;margin-left:5px"></small></div>
   <div class="crumb" id="crumb">Selecciona un paciente</div>
   <div class="sp"></div>
   <button class="badge-sin" id="btnSinEst" title="Asignar tomas recibidas sin estudio abierto"></button>
@@ -808,7 +808,7 @@ body{background:var(--bg);color:var(--ink)}
   <h4 id="mpTit">Nuevo paciente</h4><p class="sub">Guarda el nombre y la cédula (opcional) para llevar su historial de radiografías.</p>
   <label class="fld">Nombre completo<input type="text" id="mpNom" placeholder="Ej. María López"></label>
   <label class="fld">Cédula / ID (opcional)<input type="text" id="mpCed" placeholder="Ej. 0912345678"></label>
-  <div class="mfoot"><button class="btn" id="mpCan">Cancelar</button><button class="btn pri" id="mpOk">Guardar</button></div>
+  <div class="mfoot"><button class="btn" id="mpDel" style="margin-right:auto;display:none;color:#FB7185">Eliminar</button><button class="btn" id="mpCan">Cancelar</button><button class="btn pri" id="mpOk">Guardar</button></div>
 </div></div>
 
 <!-- Modal Título de estudio -->
@@ -858,23 +858,27 @@ body{background:var(--bg);color:var(--ink)}
 <div class="mod" id="modFuentes"><div class="mbox" style="width:500px">
   <h4>Sensores y fuentes de imagen</h4><p class="sub">Usa tu sensor iRay Pluto USB, importa imágenes de cualquier otro sensor mediante carpeta vigilada o súbelas directamente.</p>
   <div style="background:#1B1B1B;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div>
         <b>Sensor USB directo (iRay Pluto)</b>
         <div id="fIraySt" style="font-size:11.5px;color:var(--muted);margin-top:2px">Buscando…</div>
       </div>
-      <button type="button" class="btn sm" id="fReconnBtn"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg> Reconectar</button>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn sm" id="fCalBtn" title="Opcional: cargar archivos .gn y .dft de fábrica de tu sensor">Calibración (.gn)…</button>
+        <input type="file" id="calArchivo" accept=".gn,.dft" multiple hidden>
+        <button type="button" class="btn sm" id="fReconnBtn"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg> Reconectar</button>
+      </div>
     </div>
   </div>
   <div style="background:#1B1B1B;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
     <b>Carpeta vigilada (otros sensores: Woodpecker, Vatech, Carestream, etc.)</b>
-    <div class="hint" style="margin-top:3px">Configura el programa de tu sensor para guardar cada imagen (PNG/JPG/TIFF) en esta carpeta y aparecerá aquí automáticamente.</div>
+    <div class="hint" style="margin-top:3px">Configura el programa de tu sensor para guardar cada imagen (PNG, JPG, TIFF o DICOM .dcm) en esta carpeta y aparecerá aquí automáticamente.</div>
     <label class="chk-fld"><input type="checkbox" id="fHotAct">Activar lectura automática de carpeta</label>
     <label class="fld">Ruta de la carpeta<input type="text" id="fHotRuta" placeholder="~/Desktop/Visor-RX-Entrada"></label>
   </div>
   <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-    <button class="btn" id="fImpBtn">Importar imagen (PNG / JPG / TIFF)…</button>
-    <input type="file" id="impArchivo" accept="image/*" multiple hidden>
+    <button class="btn" id="fImpBtn">Importar radiografía (PNG / JPG / TIFF / DICOM)…</button>
+    <input type="file" id="impArchivo" accept="image/*,.dcm,.ima,.rvg,.tif,.tiff" multiple hidden>
     <label class="chk-fld" style="margin:0"><input type="checkbox" id="fSonido" checked>Sonido suave al capturar</label>
   </div>
   <div class="mfoot"><button class="btn" id="fCan">Cerrar</button><button class="btn pri" id="fOk">Guardar carpeta</button></div>
@@ -892,9 +896,9 @@ body{background:var(--bg);color:var(--ink)}
   </label>
   <label class="fld">Modelo Gemini
     <select id="iaMod">
-      <option value="auto">Automático (3.5 Flash-Lite → 3.1 Flash-Lite)</option>
-      <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (rápido · recomendado)</option>
-      <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (muy rápido · alta cuota gratuita)</option>
+      <option value="auto">Automático (Gemini 2.5 Flash → Flash-Lite)</option>
+      <option value="gemini-2.5-flash">Gemini 2.5 Flash (preciso · recomendado)</option>
+      <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (muy rápido · alta cuota gratuita)</option>
       <option value="gemini-3-flash-preview">Gemini 3 Flash Preview</option>
     </select>
   </label>
@@ -1090,12 +1094,17 @@ const mismoDia=f=>new Date(f).toDateString()==new Date().toDateString();
 async function nuevoEstudioAuto(){const r=await api('/api/estudios','POST',{paciente_id:S.pac.id,titulo:'Estudio',n_tomas:3});await abrirEstudio(r.id,true)}
 async function elegirPac(p){
   if(!p)return;
-  if(S.pac&&S.pac.id==p.id&&S.est){cerrarDropPac();return;}
+  if(S.pac&&S.pac.id==p.id&&S.est){
+    cerrarDropPac();
+    if(S.pendFiles&&S.pendFiles.length){const pf=S.pendFiles;S.pendFiles=null;await subirImagenes(pf);}
+    return;
+  }
   await limpiarVacio();S.pac=p;S.est=null;S.sel=null;S.cmp=false;S.cmpEstId=null;S.cmpTomaId=null;S.histMap={};
   await api('/api/estudios/0/activar','POST').catch(()=>{});
   const h=await api(`/api/pacientes/${p.id}/estudios`);
   if(h.length&&mismoDia(h[0].fecha))await abrirEstudio(h[0].id,true);else await nuevoEstudioAuto();
   renderPacActivo();cargarPac();cerrarDrawers();
+  if(S.pendFiles&&S.pendFiles.length){const pf=S.pendFiles;S.pendFiles=null;await subirImagenes(pf);}
 }
 async function cargarHist(){
   S.hist=S.pac?await api(`/api/pacientes/${S.pac.id}/estudios`):[];
@@ -1802,8 +1811,19 @@ let pacEditId=null;
 function abrirModPac(p,nomInicial=''){
   pacEditId=p?p.id:null;$('#mpTit').textContent=p?'Editar paciente':'Nuevo paciente';
   $('#mpNom').value=p?p.nombre:(nomInicial||'');$('#mpCed').value=p?(p.cedula||''):'';
+  const bDel=$('#mpDel');
+  if(bDel)bDel.style.display=(p&&!p.n_tomas)?'':'none';
   $('#modPac').classList.add('on');$('#mpNom').focus();
 }
+if($('#mpDel'))$('#mpDel').onclick=async()=>{
+  if(!pacEditId||!confirm('¿Eliminar este paciente sin radiografías?'))return;
+  try{
+    await api('/api/pacientes/'+pacEditId,'DELETE');
+    $('#modPac').classList.remove('on');
+    if(S.pac&&S.pac.id==pacEditId){S.pac=null;S.est=null;S.sel=null;S.hist=[];render();}
+    renderPacActivo();await cargarPac();toast('Paciente eliminado');
+  }catch(_){toast('No se puede eliminar un paciente que ya tiene radiografías guardadas',3500);}
+};
 $('#btnNuevoPac').onclick=()=>abrirModPac(null);
 $('#mpCan').onclick=()=>$('#modPac').classList.remove('on');
 $('#mpOk').onclick=async()=>{
@@ -1886,11 +1906,23 @@ $('#mtCan').onclick=()=>{$('#modTxt').classList.remove('on');txtCb=null;setModo(
 $('#mtOk').onclick=()=>{const v=$('#mtVal').value.trim();$('#modTxt').classList.remove('on');if(txtCb){const cb=txtCb;txtCb=null;cb(v);}};
 $('#mtVal').onkeydown=e=>{if(e.key==='Enter')$('#mtOk').click();};
 
+function esArchivoRxValido(f){
+  if(!f)return false;
+  if(f.type&&f.type.startsWith('image/'))return true;
+  return /\.(png|jpe?g|bmp|tiff?|webp|dcm|ima|rvg)$/i.test(f.name||'');
+}
 async function subirImagenes(files){
-  if(!S.est)return toast('Primero abre o crea un estudio');
-  const fd=new FormData();let n=0;
-  for(const f of files){if(f&&(!f.type||f.type.startsWith('image/'))){fd.append('archivo',f);n++;}}
-  if(!n)return toast('Selecciona archivos de imagen (PNG, JPG, TIFF)');
+  const validos=[...files].filter(esArchivoRxValido);
+  if(!validos.length)return toast('Selecciona radiografías (PNG, JPG, TIFF o DICOM .dcm)');
+  if(!S.est){
+    S.pendFiles=validos;
+    abrirDropPac();
+    toast('Elige o escribe el nombre del paciente para guardar la radiografía',4200);
+    return;
+  }
+  const fd=new FormData();
+  for(const f of validos)fd.append('archivo',f);
+  const n=validos.length;
   try{
     const r=await fetch(`/api/estudios/${S.est.id}/importar`,{method:'POST',body:fd});
     const j=await r.json();
@@ -1899,21 +1931,37 @@ async function subirImagenes(files){
     if(j.calidad&&j.calidad.estado&&j.calidad.estado!=='ok'&&j.calidad.aviso){
       sonarCaptura(true);toast('⚠ '+j.calidad.aviso,5500,true);
     }else{
-      sonarCaptura(false);toast(n===1?'Imagen importada al estudio':`${n} imágenes importadas`);
+      sonarCaptura(false);toast(n===1?'Radiografía importada al estudio':`${n} radiografías importadas`);
     }
   }catch(err){toast('No se pudo importar: '+err.message,3500);}
 }
 async function abrirModFuentes(){
+  let calFab=false;
   try{
     const f=await api('/api/fuentes');
     $('#fHotAct').checked=!!f.hotfolder_activo;$('#fHotRuta').value=f.hotfolder_ruta||'';
+    calFab=!!f.calibrado_fabrica;
   }catch(_){}
   if($('#fSonido'))$('#fSonido').checked=S.sonido;
   const st=estadoSensor&&estadoSensor.estado;
-  $('#fIraySt').textContent=(st==='desconectado'||st==='error'||!st)?'No conectado':'Conectado y listo';
+  const baseSt=(st==='desconectado'||st==='error'||!st)?'No conectado':'Conectado y listo';
+  $('#fIraySt').textContent=baseSt+(calFab?' · Calibración .gn activa':'');
   $('#fIraySt').style.color=(st==='desconectado'||st==='error'||!st)?'var(--muted)':'#2ED573';
   $('#modFuentes').classList.add('on');
 }
+if($('#fCalBtn'))$('#fCalBtn').onclick=()=>$('#calArchivo').click();
+if($('#calArchivo'))$('#calArchivo').onchange=async e=>{
+  const fs=e.target.files;if(!fs||!fs.length)return;
+  const fd=new FormData();for(const f of fs)fd.append('archivo',f);
+  e.target.value='';
+  try{
+    const r=await fetch('/api/sensor/calibracion',{method:'POST',body:fd});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||r.status);
+    toast('Calibración del sensor guardada ('+(j.archivos||[]).join(', ')+')',4000);
+    abrirModFuentes();
+  }catch(err){toast('No se pudo cargar calibración: '+err.message,3800);}
+};
 if($('#fSonido'))$('#fSonido').onchange=e=>{
   S.sonido=!!e.target.checked;
   try{localStorage.setItem('visor_sonido',S.sonido?'1':'0');}catch(_){}
@@ -2006,8 +2054,18 @@ $('#bCopy').onclick=async()=>{
   const {anot}=qExp();
   try{
     const r=await fetch(`/api/tomas/${t.id}/copiar`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({medidas:true,anot:!!anot,ia:!!anot})});
-    const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);
-    toast('Radiografía copiada al portapapeles');
+    const j=await r.json().catch(()=>({}));
+    if(r.ok&&j.ok){toast('Radiografía copiada al portapapeles');return;}
+    if(navigator.clipboard&&window.ClipboardItem){
+      const ir=await fetch(`/api/tomas/${t.id}/imagen?fmt=png&anot=${anot}&ia=${anot}`);
+      if(ir.ok){
+        const blob=await ir.blob();
+        await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+        toast('Radiografía copiada al portapapeles');
+        return;
+      }
+    }
+    throw new Error(j.error||r.status);
   }catch(err){toast('Error al copiar: '+err.message,3200);}
 };
 $('#bPng').onclick=()=>{const t=sel();if(!t||t.estado!='lista')return toast('Elige una toma ya capturada');const {anot}=qExp();location=`/api/tomas/${t.id}/imagen?fmt=png&anot=${anot}&ia=${anot}`;};
@@ -2124,26 +2182,30 @@ async function sondeo(){try{
   const sig=st+'|'+(e?e.id:'')+'|'+(pend?pend.id:'');
   if(e&&sig!==ultStripSig){ultStripSig=sig;renderStrip();}
 }catch(x){}}
-async function comprobarActualizacion(){
+async function comprobarActualizacion(manual){
   try{
     const r=await api('/api/actualizacion');
+    if(r.actual&&$('#verPill'))$('#verPill').textContent='v'+r.actual;
     if(r.estiloCss&&r.estiloCss.trim()){
       let st=document.getElementById('rxStyleOverride');
       if(!st){st=document.createElement('style');st.id='rxStyleOverride';document.head.appendChild(st);}
       st.textContent=r.estiloCss;
     }
-    if(r.estiloAuto){toast('Estilos actualizados automáticamente a v'+r.ultima,4000);return;}
-    if(r.nueva&&r.importante){
+    if(r.estiloAuto){toast('Estilos actualizados automáticamente a v'+r.ultima,4000);if(!manual)return;}
+    if(r.nueva&&(r.importante||manual)){
       $('#updTit').textContent='Nueva versión de OdontoRX (v'+r.ultima+')';
       $('#updSub').textContent='Tienes instalada la versión v'+r.actual+'. ¿Quieres actualizar ahora?';
       $('#updNotas').textContent=(r.notas||'').replace(/^#+\s*/gm,'').trim()||'Mejoras generales y correcciones respecto a la versión anterior.';
       $('#modUpd').classList.add('on');
       $('#updNo').onclick=()=>$('#modUpd').classList.remove('on');
       $('#updOk').onclick=()=>{$('#modUpd').classList.remove('on');window.open(r.descargaUrl||r.url,'_blank','noopener');};
+    }else if(manual){
+      toast('Ya tienes la última versión instalada (v'+(r.actual||'1.1.0')+')',3200);
     }
-  }catch(_){}
+  }catch(_){if(manual)toast('No se pudo comprobar actualizaciones en este momento');}
 }
-setTimeout(comprobarActualizacion,3000);
+if($('#logoVer'))$('#logoVer').onclick=()=>comprobarActualizacion(true);
+setTimeout(()=>comprobarActualizacion(false),2500);
 setInterval(sondeo,500);sondeo();renderPacActivo();cargarHist();cargarPac().then(async()=>{const eid=new URLSearchParams(location.search).get('est');if(eid){const e=await api('/api/estudios/'+eid).catch(()=>null);if(e&&e.paciente){S.pac=e.paciente;await abrirEstudio(e.id,true);cargarPac();}}});render();
 </script>
 

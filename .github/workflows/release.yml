@@ -18,21 +18,79 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         run: |
+          brew install libusb
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
       - name: Build static HTML
         run: python visor/construir.py
-      - name: Build OdontoRX.app and DMG
+      - name: Build native OdontoRX.app (Swift WKWebView + bundled Python server) and DMG
         run: |
-          python -c "from PIL import Image; Image.open('icono/Visor_1024.png').save('icono/visor.icns')" || true
-          ICON_ARG=""
-          if [ -f icono/visor.icns ]; then ICON_ARG="--icon icono/visor.icns"; fi
-          pyinstaller --noconfirm --windowed --name "OdontoRX" $ICON_ARG \
+          python -c "from PIL import Image; Image.open('icono/Visor_1024.png').save('icono/visor.icns')"
+          LIBUSB_BIN=""
+          for p in /opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib /usr/local/opt/libusb/lib/libusb-1.0.0.dylib; do
+            if [ -f "$p" ]; then LIBUSB_BIN="--add-binary $p:."; break; fi
+          done
+          pyinstaller --noconfirm --onedir --name "odonto-rx-server" \
+            --paths visor --paths mac \
+            --hidden-import app \
+            --hidden-import flask \
+            --hidden-import numpy \
+            --hidden-import PIL \
+            --hidden-import scipy.ndimage \
+            --hidden-import reportlab \
+            --hidden-import reportlab.platypus \
+            --hidden-import pydicom \
+            --hidden-import pyftdi \
+            --hidden-import pyftdi.ftdi \
+            --hidden-import pyftdi.usbtools \
+            --hidden-import usb \
+            --hidden-import correccion \
+            --hidden-import objetivo_tono \
+            --hidden-import iray_pluto \
+            --hidden-import iray_pluto_libusb \
+            $LIBUSB_BIN \
             --add-data "visor/static:visor/static" \
             --add-data "visor/app.py:visor" \
             --add-data "mac:mac" \
             launcher.py
-          hdiutil create -volname "OdontoRX" -srcfolder "dist/OdontoRX.app" -ov -format UDZO "OdontoRX-macOS.dmg"
+
+          # Smoke test del motor empaquetado antes de armar el DMG
+          RX_SIN_SENSOR=1 RX_PUERTO=5099 ./dist/odonto-rx-server/odonto-rx-server --server-only &
+          SRV_PID=$!
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:5099/api/estado >/dev/null 2>&1; then break; fi
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:5099/api/estado | grep -q '"estado"'
+          kill $SRV_PID || true
+
+          # Ensamblar bundle nativo macOS (Cocoa + WKWebView)
+          APP_DIR="dist/OdontoRX.app"
+          rm -rf "$APP_DIR"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+          swiftc -O -framework Cocoa -framework WebKit app_nativa/main.swift -o "$APP_DIR/Contents/MacOS/OdontoRX"
+          cp icono/visor.icns "$APP_DIR/Contents/Resources/visor.icns"
+          cp -R dist/odonto-rx-server "$APP_DIR/Contents/Resources/server"
+          cat << 'PLIST' > "$APP_DIR/Contents/Info.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDisplayName</key><string>OdontoRX</string>
+            <key>CFBundleExecutable</key><string>OdontoRX</string>
+            <key>CFBundleIconFile</key><string>visor.icns</string>
+            <key>CFBundleIdentifier</key><string>app.odontos.odontorx</string>
+            <key>CFBundleName</key><string>OdontoRX</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>1.1.0</string>
+            <key>CFBundleVersion</key><string>1.1.0</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          codesign --force --deep --sign - "$APP_DIR"
+          hdiutil create -volname "OdontoRX" -srcfolder "$APP_DIR" -ov -format UDZO "OdontoRX-macOS.dmg"
       - name: Upload macOS DMG
         uses: actions/upload-artifact@v4
         with:
@@ -68,11 +126,41 @@ jobs:
         run: |
           python -c "from PIL import Image; Image.open('icono/Visor_1024.png').save('icono/visor.ico', sizes=[(256,256),(128,128),(64,64),(32,32)])"
           pyinstaller --noconfirm --onefile --windowed --name "OdontoRX" --icon icono/visor.ico \
+            --paths visor --paths mac \
+            --hidden-import app \
+            --hidden-import flask \
+            --hidden-import numpy \
+            --hidden-import PIL \
+            --hidden-import scipy.ndimage \
+            --hidden-import reportlab \
+            --hidden-import reportlab.platypus \
+            --hidden-import pydicom \
+            --hidden-import pyftdi \
+            --hidden-import pyftdi.ftdi \
+            --hidden-import pyftdi.usbtools \
+            --hidden-import usb \
+            --hidden-import libusb_package \
+            --hidden-import webview \
+            --hidden-import correccion \
+            --hidden-import objetivo_tono \
+            --hidden-import iray_pluto \
+            --hidden-import iray_pluto_libusb \
+            --collect-binaries libusb_package \
             --add-data "visor/static;visor/static" \
             --add-data "visor/app.py;visor" \
             --add-data "mac;mac" \
             launcher.py
           mv dist/OdontoRX.exe OdontoRX-Windows.exe
+
+          # Smoke test del ejecutable Windows antes de publicar
+          RX_SIN_SENSOR=1 RX_PUERTO=5099 ./OdontoRX-Windows.exe --server-only &
+          SRV_PID=$!
+          for i in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:5099/api/estado >/dev/null 2>&1; then break; fi
+            sleep 0.3
+          done
+          curl -fsS http://127.0.0.1:5099/api/estado | grep -q '"estado"'
+          kill $SRV_PID || true
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:

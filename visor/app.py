@@ -1,7 +1,7 @@
 """Visor de RX (Mac): servidor local + captura del sensor iRay Pluto + filtros 16-bit + calibracion mm + PDF de clinica.
 Ejecutar:  ./venv/bin/python IRAY_sensor_propio/visor/app.py   y abrir http://127.0.0.1:5055
 Datos en visor/datos/ (base SQLite + imagenes + clinica.json)."""
-import atexit, base64, glob, io, json, math, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
+import atexit, base64, glob, io, json, math, os, re, shutil, signal, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
 from datetime import datetime
 from xml.sax.saxutils import escape as xml_esc
 import numpy as np
@@ -20,20 +20,26 @@ def _default_data_dir():
     if not FROZEN:
         return os.path.join(AQUI, 'datos')
     if sys.platform == 'darwin':
-        return os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'VisorRX')
-    if sys.platform == 'win32':
-        return os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'VisorRX')
-    return os.path.join(os.path.expanduser('~'), '.local', 'share', 'VisorRX')
+        base = os.path.join(os.path.expanduser('~'), 'Library', 'Application Support')
+    elif sys.platform == 'win32':
+        base = os.environ.get('LOCALAPPDATA', os.path.expanduser('~'))
+    else:
+        base = os.path.join(os.path.expanduser('~'), '.local', 'share')
+    legado = os.path.join(base, 'VisorRX')
+    if os.path.isdir(legado):
+        return legado
+    return os.path.join(base, 'OdontoRX')
 
 DATOS = os.environ.get('RX_DATOS', _default_data_dir())
 os.makedirs(os.path.join(DATOS, 'tomas'), exist_ok=True)
 os.makedirs(os.path.join(DATOS, 'sin_estudio'), exist_ok=True)
+os.makedirs(os.path.join(DATOS, 'calibracion'), exist_ok=True)
 CLIN_PATH = os.path.join(DATOS, 'clinica.json')
 ESC_PATH = os.path.join(DATOS, 'escala.json')   # calibracion del sensor, valida para todas las tomas
 IA_PATH = os.path.join(DATOS, 'ia.json')
 FUENTES_PATH = os.path.join(DATOS, 'fuentes.json')
 OSCURA_REF_PATH = os.path.join(DATOS, 'oscura_ref.npy')
-IMG_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff')
+IMG_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff', '.webp', '.dcm', '.ima', '.rvg')
 IA_TIPOS_OK = ('caries', 'lesion_apical', 'perdida_osea', 'endodoncia', 'restauracion', 'fractura', 'otro')
 
 def _leer_json(path, defecto):
@@ -68,7 +74,7 @@ def guardar_fuentes(d):
         os.makedirs(ruta, exist_ok=True)
     return _guardar_json(FUENTES_PATH, {'hotfolder_activo': activo, 'hotfolder_ruta': ruta})
 
-GEMINI_MODELOS_OK = ('auto', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview')
+GEMINI_MODELOS_OK = ('auto', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview')
 
 def leer_ia_cfg():
     d = _leer_json(IA_PATH, {'provider': 'auto', 'api_key': '', 'modelo': 'auto'})
@@ -261,6 +267,7 @@ def guardar_clinica(d):
 # ---------------- procesar una toma y filtros 16-bit ----------------
 def _c():
     import correccion
+    correccion.configurar_dir_calibracion(os.path.join(DATOS, 'calibracion'))
     return correccion
 
 def _guardar_oscura_ref(oscura):
@@ -378,8 +385,23 @@ def _hex_rgb(h, defecto=(56, 189, 248)):
         return defecto
 
 def _fuente_pil(sz):
-    try: return ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', max(14, int(sz)))
-    except Exception: return ImageFont.load_default()
+    tam = max(14, int(sz))
+    candidatas = (
+        '/System/Library/Fonts/Helvetica.ttc',
+        'C:\\Windows\\Fonts\\segoeui.ttf',
+        'C:\\Windows\\Fonts\\arial.ttf',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    )
+    for fp in candidatas:
+        if os.path.exists(fp):
+            try:
+                return ImageFont.truetype(fp, tam)
+            except Exception:
+                pass
+    try:
+        return ImageFont.load_default(size=tam)
+    except Exception:
+        return ImageFont.load_default()
 
 def _pill_txt(draw, x, y, txt, w, h, font, bg=(10, 14, 22), fg=(224, 242, 254), border=None):
     if not txt: return
@@ -524,11 +546,155 @@ def procesar(expo, oscura):
     captura_msg['ultima'] = {'toma_id': tid, 'estudio_id': eid, 'ts': time.time(), 'seg_proceso': round(time.time() - t0, 2), 'calidad': cal}
     return carpeta
 
-def importar_imagen_pil(im_pil, eid=None):
-    im = ImageOps.exif_transpose(im_pil).convert('L')
+def _decodificar_dicom_2d_fallback(raw):
+    """Lector DICOM 2D sin comprimir (Explicit/Implicit VR Little-Endian) sin dependencias externas."""
+    off = 132 if len(raw) > 132 and raw[128:132] == b'DICM' else 0
+    explicit = True
+    tags_map = {}
+    px_bytes = None
+    vrs_long = {b'OB', b'OD', b'OF', b'OL', b'OW', b'SQ', b'UC', b'UN', b'UR', b'UT'}
+    vrs_conocidos = vrs_long | {
+        b'AE', b'AS', b'AT', b'CS', b'DA', b'DS', b'DT', b'FL', b'FD',
+        b'IS', b'LO', b'LT', b'PN', b'SH', b'SL', b'SS', b'ST', b'TM', b'UI', b'UL', b'US',
+    }
+    n = len(raw)
+    while off + 8 <= n:
+        g, el = struct.unpack_from('<HH', raw, off)
+        if g == 0xFFFE:
+            ln = struct.unpack_from('<I', raw, off + 4)[0]
+            off += 8 + (0 if ln == 0xFFFFFFFF else ln)
+            continue
+        vr = raw[off + 4:off + 6]
+        if g != 0x0002 and vr not in vrs_conocidos:
+            explicit = False
+        if g == 0x0002 or explicit:
+            if vr in vrs_long:
+                if off + 12 > n: break
+                ln = struct.unpack_from('<I', raw, off + 8)[0]
+                v_off = off + 12
+            else:
+                ln = struct.unpack_from('<H', raw, off + 6)[0]
+                v_off = off + 8
+        else:
+            ln = struct.unpack_from('<I', raw, off + 4)[0]
+            v_off = off + 8
+        if ln == 0xFFFFFFFF:
+            if (g, el) == (0x7FE0, 0x0010):
+                raise ValueError('DICOM comprimido requiere pydicom')
+            off = v_off
+            continue
+        if v_off + ln > n:
+            break
+        val = raw[v_off:v_off + ln]
+        if (g, el) == (0x7FE0, 0x0010):
+            px_bytes = val
+            break
+        tags_map[(g, el)] = val
+        off = v_off + ln
+    if not px_bytes:
+        raise ValueError('El archivo DICOM no contiene imagen 2D válida')
+    rows = struct.unpack('<H', tags_map[(0x0028, 0x0010)][:2])[0]
+    cols = struct.unpack('<H', tags_map[(0x0028, 0x0011)][:2])[0]
+    bits = struct.unpack('<H', tags_map.get((0x0028, 0x0100), b'\x10\x00')[:2])[0]
+    signed = struct.unpack('<H', tags_map.get((0x0028, 0x0103), b'\x00\x00')[:2])[0] == 1
+    photo = tags_map.get((0x0028, 0x0004), b'MONOCHROME2').decode('latin1', 'ignore').strip('\x00 ')
+    dt = ('<i2' if signed else '<u2') if bits > 8 else 'u1'
+    cnt = rows * cols
+    arr = np.frombuffer(px_bytes[:cnt * (2 if bits > 8 else 1)], dtype=dt).reshape(rows, cols).astype(np.float32)
+    if photo == 'MONOCHROME1':
+        arr = float(arr.max()) - arr
+    mm_px = None
+    for t_ps in ((0x0028, 0x0030), (0x0018, 0x1164)):
+        if t_ps in tags_map:
+            partes = tags_map[t_ps].decode('latin1', 'ignore').strip('\x00 ').split('\\')
+            try:
+                v = float(partes[0])
+                if 0.002 <= v <= 0.5:
+                    mm_px = v
+                    break
+            except Exception:
+                pass
+    return arr, mm_px
+
+def _leer_dicom_2d(raw_bytes):
+    """Lee una radiografía 2D DICOM (.dcm/.ima/.rvg) devolviendo (array_float32, mm_px_opcional)."""
+    try:
+        import pydicom
+        ds = pydicom.dcmread(io.BytesIO(raw_bytes))
+        arr = ds.pixel_array.astype(np.float32)
+        if arr.ndim == 3:
+            # Si es RGB toma luminancia; si es multiframe toma el cuadro central
+            if arr.shape[-1] in (3, 4):
+                arr = arr[..., :3].mean(axis=-1)
+            else:
+                arr = arr[arr.shape[0] // 2]
+        slope = float(getattr(ds, 'RescaleSlope', 1.0) or 1.0)
+        inter = float(getattr(ds, 'RescaleIntercept', 0.0) or 0.0)
+        arr = arr * slope + inter
+        if str(getattr(ds, 'PhotometricInterpretation', '')).strip() == 'MONOCHROME1':
+            arr = float(arr.max()) - arr
+        mm_px = None
+        for attr in ('PixelSpacing', 'ImagerPixelSpacing'):
+            ps = getattr(ds, attr, None)
+            if ps:
+                try:
+                    v = float(ps[0])
+                    if 0.002 <= v <= 0.5:
+                        mm_px = v
+                        break
+                except Exception:
+                    pass
+        return arr, mm_px
+    except ImportError:
+        return _decodificar_dicom_2d_fallback(raw_bytes)
+
+def _normalizar_a_u16_y_u8(arr_f32):
+    arr = np.asarray(arr_f32, dtype=np.float32)
+    if arr.size == 0:
+        raise ValueError('Imagen vacía')
+    h, w = arr.shape[:2]
+    if max(w, h) > 2200:
+        k = 2200.0 / max(w, h)
+        nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
+        lo0, hi0 = float(arr.min()), float(arr.max())
+        escala = 65535.0 / max(hi0 - lo0, 1e-5)
+        u16_tmp = np.clip((arr - lo0) * escala, 0, 65535).astype(np.uint16)
+        im16 = Image.fromarray(u16_tmp).resize((nw, nh), Image.Resampling.BILINEAR)
+        arr = np.asarray(im16, dtype=np.float32)
+    lo, hi = np.percentile(arr, [0.4, 99.8])
+    if hi - lo < 1e-4:
+        lo, hi = float(arr.min()), float(arr.max())
+    norm = np.clip((arr - lo) / max(hi - lo, 1e-5), 0.0, 1.0)
+    arr16 = np.rint(norm * 65535.0).astype(np.uint16)
+    arr8 = np.rint(norm * 255.0).astype(np.uint8)
+    return arr16, arr8
+
+def importar_archivo_bytes(raw_bytes, nombre_archivo='', eid=None):
+    ext = os.path.splitext((nombre_archivo or '').lower())[1]
+    es_dcm = ext in ('.dcm', '.ima', '.rvg') or (len(raw_bytes) > 132 and raw_bytes[128:132] == b'DICM')
+    arr16 = None
+    mm_px_dcm = None
+    if es_dcm:
+        arr_f, mm_px_dcm = _leer_dicom_2d(raw_bytes)
+        arr16, arr8 = _normalizar_a_u16_y_u8(arr_f)
+        im = Image.fromarray(arr8, mode='L')
+    else:
+        with Image.open(io.BytesIO(raw_bytes)) as im_in:
+            im_in.load()
+            im_t = ImageOps.exif_transpose(im_in)
+            arr_raw = np.asarray(im_t)
+            if arr_raw.ndim == 2 and arr_raw.dtype in (np.uint16, np.int16, np.int32, np.float32, np.float64):
+                arr16, arr8 = _normalizar_a_u16_y_u8(arr_raw.astype(np.float32))
+                im = Image.fromarray(arr8, mode='L')
+            else:
+                im = im_t.convert('L')
+    return importar_imagen_pil(im, eid=eid, arr16=arr16, mm_px=mm_px_dcm)
+
+def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None):
+    im = ImageOps.exif_transpose(im_pil).convert('L') if arr16 is None else im_pil.convert('L')
     w, h = im.size
-    if max(w, h) > 1800:
-        k = 1800.0 / max(w, h)
+    if arr16 is None and max(w, h) > 2200:
+        k = 2200.0 / max(w, h)
         im = im.resize((max(1, int(round(w * k))), max(1, int(round(h * k)))), Image.Resampling.LANCZOS)
     cal = evaluar_exposicion(np.asarray(im, dtype=np.uint8))
     thumb = ImageOps.pad(im, (150, 206), method=Image.Resampling.LANCZOS, color=10)
@@ -540,6 +706,8 @@ def importar_imagen_pil(im_pil, eid=None):
         os.makedirs(carpeta, exist_ok=True)
         im.save(os.path.join(carpeta, 'corregida.png'), compress_level=1)
         thumb.save(os.path.join(carpeta, 'thumb.jpg'), quality=82)
+        if arr16 is not None:
+            _guardar_maestro_16bit(carpeta, arr16)
         captura_msg['ultima'] = {'sin_estudio': True, 'carpeta': nom, 'ts': time.time(), 'calidad': cal}
         return {'sin_estudio': True, 'carpeta': nom, 'calidad': cal}
     with _lock:
@@ -549,7 +717,14 @@ def importar_imagen_pil(im_pil, eid=None):
         os.makedirs(carpeta, exist_ok=True)
         im.save(os.path.join(carpeta, 'corregida.png'), compress_level=1)
         thumb.save(os.path.join(carpeta, 'thumb.jpg'), quality=82)
-        ex("UPDATE tomas SET estado='lista', creado=? WHERE id=?", datetime.now().isoformat(timespec='seconds'), tid)
+        if arr16 is not None:
+            _guardar_maestro_16bit(carpeta, arr16)
+        aj_str = '{}'
+        if mm_px and 0.002 <= float(mm_px) <= 0.5:
+            aj = ajustes_def({'mm_px': float(mm_px), 'calibrada': True})
+            aj_str = json.dumps(aj)
+        ex("UPDATE tomas SET estado='lista', creado=?, ajustes=? WHERE id=?",
+           datetime.now().isoformat(timespec='seconds'), aj_str, tid)
     captura_msg['ultima'] = {'toma_id': tid, 'estudio_id': eid, 'ts': time.time(), 'importada': True, 'calidad': cal}
     return {'toma_id': tid, 'estudio_id': eid, 'calidad': cal}
 
@@ -574,9 +749,9 @@ class VigilanteCarpeta(threading.Thread):
                             if not os.path.exists(src): continue
                             s2 = os.path.getsize(src)
                             if s2 <= 0 or s1 != s2: continue
-                            with Image.open(src) as im:
-                                im.load()
-                                importar_imagen_pil(im)
+                            with open(src, 'rb') as fh:
+                                raw_b = fh.read()
+                            importar_archivo_bytes(raw_b, fn)
                             proc_dir = os.path.join(ruta, 'procesadas')
                             os.makedirs(proc_dir, exist_ok=True)
                             dest_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{fn}"
@@ -649,6 +824,8 @@ except Exception:
     pass
 
 def _mac_ve_sensor():
+    if sys.platform != 'darwin':
+        return False
     try:
         out = subprocess.run(['ioreg', '-p', 'IOUSB', '-w0'], capture_output=True, timeout=4).stdout
         if b'iRay' in out or b'Pluto' in out:
@@ -664,7 +841,7 @@ class Captura(threading.Thread):
     daemon = True
     def run(self):
         try:
-            from iray_pluto_libusb import PlutoUsb, limpiar_cache_usb
+            from iray_pluto_libusb import abrir_sensor_pluto, limpiar_cache_usb
         except Exception as e:
             captura_msg.update(estado='error', texto='No se pudo cargar el driver: %s' % e); return
         fallos_con_mac = 0
@@ -674,12 +851,14 @@ class Captura(threading.Thread):
             try:
                 captura_msg.update(estado='buscando', texto='Buscando el sensor…', prog=0)
                 limpiar_cache_usb()
-                p = PlutoUsb()
+                p = abrir_sensor_pluto()
                 _pluto_activo[0] = p
                 r1, r2, r3 = p.handshake()
                 if not any((r1, r2, r3)):
                     # Reintento limpio tras purgar buffers (evita quedar "en verde" pero sordo tras reposo/reapertura)
-                    try: p.f.purge_buffers()
+                    try:
+                        if hasattr(p, 'purge_buffers'): p.purge_buffers()
+                        elif hasattr(p, 'f'): p.f.purge_buffers()
                     except Exception: pass
                     time.sleep(0.15)
                     r1, r2, r3 = p.handshake()
@@ -735,7 +914,7 @@ class Captura(threading.Thread):
                         captura_msg.update(estado='esperando', texto='Listo: dispara cuando estés listo', prog=0)
             except Exception as e:
                 captura_msg.update(estado='desconectado', texto='Sensor no disponible (%s)' % str(e)[:60], prog=0)
-                if _mac_ve_sensor():
+                if _mac_ve_sensor() and not FROZEN:
                     fallos_con_mac += 1
                     # Si macOS ve el sensor pero libusb del proceso sigue sin abrirlo tras 2 intentos (hot-plug tras abrir la app), reinicia el proceso en el mismo PID
                     if fallos_con_mac >= 2 and (time.monotonic() - _ultimo_exec[0]) > 12.0:
@@ -778,7 +957,38 @@ def estado():
 
 @app.get('/api/fuentes')
 def fuentes_get():
-    return jsonify(leer_fuentes())
+    f = leer_fuentes()
+    try:
+        f['calibrado_fabrica'] = bool(_c()._cal().get('calibrado_fabrica', False))
+    except Exception:
+        f['calibrado_fabrica'] = False
+    return jsonify(f)
+
+@app.post('/api/sensor/calibracion')
+def sensor_calibracion_subir():
+    files = request.files.getlist('archivo') or request.files.getlist('archivos')
+    if not files:
+        return jsonify({'error': 'Selecciona archivos .gn o .dft de calibración'}), 400
+    cal_dir = os.path.join(DATOS, 'calibracion')
+    os.makedirs(cal_dir, exist_ok=True)
+    guardados = []
+    for fs in files:
+        fn = os.path.basename(fs.filename or '').lower()
+        if fn.endswith('.fac.gn'):
+            dest = os.path.join(cal_dir, 'gain_1200x1650.fac.gn')
+        elif fn.endswith('.gn'):
+            dest = os.path.join(cal_dir, 'gain_1200x1650.gn')
+        elif fn.endswith('.dft'):
+            dest = os.path.join(cal_dir, 'defect_1200x1650.dft')
+        else:
+            continue
+        fs.save(dest)
+        guardados.append(os.path.basename(dest))
+    if not guardados:
+        return jsonify({'error': 'Solo se aceptan archivos .gn y .dft del sensor iRay Pluto'}), 400
+    c = _c()
+    info = c.recargar_calibracion()
+    return jsonify({'ok': True, 'archivos': guardados, 'calibrado_fabrica': bool(info.get('calibrado_fabrica'))})
 
 @app.post('/api/fuentes')
 def fuentes_set():
@@ -979,11 +1189,10 @@ def estudio_importar(eid):
     for fs in files:
         if not fs or not fs.filename: continue
         try:
-            with Image.open(fs.stream) as im:
-                im.load()
-                res = importar_imagen_pil(im, eid=eid)
-                if res.get('toma_id'): ids.append(res['toma_id'])
-                if res.get('calidad'): ult_cal = res['calidad']
+            raw_b = fs.read()
+            res = importar_archivo_bytes(raw_b, fs.filename, eid=eid)
+            if res.get('toma_id'): ids.append(res['toma_id'])
+            if res.get('calidad'): ult_cal = res['calidad']
         except Exception as e:
             return jsonify({'error': f'No se pudo leer "{fs.filename}": {e}'}), 400
     if not ids: abort(400)
@@ -1081,11 +1290,30 @@ def toma_copiar(tid):
         with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tf:
             tmp_path = tf.name
         im.save(tmp_path, 'PNG', compress_level=1)
-        safe_path = tmp_path.replace('\\', '\\\\').replace('"', '\\"')
-        script = f'set the clipboard to (read (POSIX file "{safe_path}") as «class PNGf»)'
-        r = subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=8)
-        if r.returncode != 0:
-            return jsonify({'error': r.stderr.strip() or 'No se pudo copiar al portapapeles'}), 500
+        if sys.platform == 'darwin':
+            safe_path = tmp_path.replace('\\', '\\\\').replace('"', '\\"')
+            script = f'set the clipboard to (read (POSIX file "{safe_path}") as «class PNGf»)'
+            r = subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=8)
+            if r.returncode != 0:
+                return jsonify({'error': r.stderr.strip() or 'No se pudo copiar al portapapeles'}), 500
+        elif sys.platform == 'win32':
+            safe_win = tmp_path.replace("'", "''")
+            ps = (
+                "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
+                f"$img = [System.Drawing.Image]::FromFile('{safe_win}'); "
+                "[System.Windows.Forms.Clipboard]::SetImage($img); $img.Dispose()"
+            )
+            kw = {'capture_output': True, 'text': True, 'timeout': 10}
+            if hasattr(subprocess, 'CREATE_NO_WINDOW'):
+                kw['creationflags'] = subprocess.CREATE_NO_WINDOW
+            r = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', ps], **kw)
+            if r.returncode != 0:
+                return jsonify({'error': r.stderr.strip() or 'No se pudo copiar al portapapeles en Windows'}), 500
+        else:
+            r = subprocess.run(['xclip', '-selection', 'clipboard', '-t', 'image/png', '-i', tmp_path],
+                               capture_output=True, text=True, timeout=8)
+            if r.returncode != 0:
+                return jsonify({'error': 'Copia directa no disponible en este sistema'}), 500
         return jsonify({'ok': True})
     finally:
         if tmp_path and os.path.exists(tmp_path):
@@ -1101,7 +1329,7 @@ def _extraer_json_ia(txt):
     return json.loads(txt)
 
 def _cadena_modelos_gemini(pref='auto'):
-    base = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview']
+    base = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview']
     if pref and pref != 'auto' and pref in base:
         return [pref] + [m for m in base if m != pref]
     return base
@@ -1145,7 +1373,7 @@ def _llamar_gemini(api_key, b64_img, prompt, pref_modelo='auto', on_etapa=None):
 def _llamar_openrouter(api_key, b64_img, prompt, on_etapa=None):
     url = 'https://openrouter.ai/api/v1/chat/completions'
     last_err = 'Sin respuesta de OpenRouter'
-    for idx, modelo in enumerate(('google/gemini-3.5-flash-lite', 'google/gemini-3.1-flash-lite')):
+    for idx, modelo in enumerate(('google/gemini-2.5-flash', 'google/gemini-2.5-flash-lite')):
         if on_etapa:
             on_etapa(30 + idx * 15, f'Analizando con {modelo}…', modelo)
         payload = {
@@ -1482,7 +1710,7 @@ def estudio_pdf(eid):
     return send_file(buf, mimetype='application/pdf', as_attachment=True,
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
-APP_VERSION = '1.0.0'
+APP_VERSION = '1.1.0'
 GITHUB_REPO = 'icris98/OdontoRX'
 
 def _parse_semver(s):
@@ -1552,8 +1780,21 @@ if os.environ.get('RX_SIMULAR') == '1':
         procesar(np.load(os.path.join(m, 'A.npy')), np.load(os.path.join(m, 'B.npy')))
         return jsonify(ok=True)
 
-if __name__ == '__main__':
+_servicios_lock = threading.Lock()
+_servicios_activos = False
+
+def iniciar_servicios():
+    """Inicia en segundo plano la precarga de filtros 16-bit, carpeta vigilada y sensor USB iRay Pluto."""
+    global _servicios_activos
+    with _servicios_lock:
+        if _servicios_activos:
+            return
+        _servicios_activos = True
     threading.Thread(target=_precarga, daemon=True).start()
     VigilanteCarpeta().start()
-    if os.environ.get('RX_SIN_SENSOR') != '1': Captura().start()
-    app.run('127.0.0.1', int(os.environ.get('RX_PUERTO', 5055)), threaded=True)
+    if os.environ.get('RX_SIN_SENSOR') != '1':
+        Captura().start()
+
+if __name__ == '__main__':
+    iniciar_servicios()
+    app.run('127.0.0.1', int(os.environ.get('RX_PUERTO', 5055)), threaded=True, use_reloader=False)

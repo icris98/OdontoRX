@@ -8,30 +8,75 @@ ROWS, COLS, HDR = 1650, 1200, 1040
 PIXEL_PITCH_MM = 0.020  # iRay Pluto 0015X (1200x1650): 20 um/px -> 24 x 33 mm
 CAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'calibracion')
 _cache = {}
+_extra_cal_dirs = []
+
+def configurar_dir_calibracion(ruta):
+    if ruta and ruta not in _extra_cal_dirs:
+        _extra_cal_dirs.insert(0, ruta)
+        _cache.clear()
+
+def recargar_calibracion():
+    _cache.clear()
+    return _cal()
+
+def _buscar_archivo_cal(nombre):
+    candidatos = list(_extra_cal_dirs)
+    env_cal = os.environ.get('RX_CALIBRACION', '').strip()
+    if env_cal:
+        candidatos.append(env_cal)
+    env_datos = os.environ.get('RX_DATOS', '').strip()
+    if env_datos:
+        candidatos.append(os.path.join(env_datos, 'calibracion'))
+    candidatos.append(CAL)
+    for base in candidatos:
+        if not base:
+            continue
+        p = os.path.join(base, nombre)
+        if os.path.isfile(p):
+            return p
+    return None
 
 def _cal():
     if _cache: return _cache
     from scipy.ndimage import binary_erosion
-    # Los archivos .gn y .dft de iRay vienen invertidos verticalmente respecto al stream USB (expo - oscura)
-    g_raw = np.frombuffer(open(os.path.join(CAL, 'gain_1200x1650.gn'), 'rb').read()[HDR:], '<u2')
-    g0 = g_raw[:ROWS * COLS].reshape(ROWS, COLS).astype(np.float32)[::-1, :].copy()
-    t = np.frombuffer(open(os.path.join(CAL, 'defect_1200x1650.dft'), 'rb').read()[HDR:HDR + ROWS * COLS], 'u1').reshape(ROWS, COLS)[::-1, :].copy()
-    valido = binary_erosion(g0 > 1000, iterations=2)
-    valido[:4, :] = False; valido[-4:, :] = False; valido[:, :4] = False; valido[:, -4:] = False
-    ref = float(np.median(g0[valido]))
-    raro = valido & (np.abs(g0 / ref - 1.0) > 0.08)
+    gn_path = _buscar_archivo_cal('gain_1200x1650.gn')
+    dft_path = _buscar_archivo_cal('defect_1200x1650.dft')
+    if gn_path and os.path.getsize(gn_path) >= HDR + ROWS * COLS * 2:
+        # Los archivos .gn y .dft de iRay vienen invertidos verticalmente respecto al stream USB (expo - oscura)
+        g_raw = np.frombuffer(open(gn_path, 'rb').read()[HDR:], '<u2')
+        g0 = g_raw[:ROWS * COLS].reshape(ROWS, COLS).astype(np.float32)[::-1, :].copy()
+        if dft_path and os.path.getsize(dft_path) >= HDR + ROWS * COLS:
+            t = np.frombuffer(open(dft_path, 'rb').read()[HDR:HDR + ROWS * COLS], 'u1').reshape(ROWS, COLS)[::-1, :].copy()
+        else:
+            t = np.zeros((ROWS, COLS), dtype=np.uint8)
+        valido = binary_erosion(g0 > 1000, iterations=2)
+        if not np.any(valido):
+            valido = np.ones((ROWS, COLS), dtype=bool)
+        valido[:4, :] = False; valido[-4:, :] = False; valido[:, :4] = False; valido[:, -4:] = False
+        ref = float(np.median(g0[valido]))
+        raro = valido & (np.abs(g0 / max(ref, 1.0) - 1.0) > 0.08)
+        defecto = (t > 0) | raro
+        calibrado_fabrica = True
+    else:
+        # Respaldo universal cuando no hay archivos .gn/.dft específicos del sensor: campo plano uniforme + reparación dinámica
+        g0 = np.full((ROWS, COLS), 4096.0, dtype=np.float32)
+        valido = np.ones((ROWS, COLS), dtype=bool)
+        valido[:4, :] = False; valido[-4:, :] = False; valido[:, :4] = False; valido[:, -4:] = False
+        ref = 4096.0
+        defecto = np.zeros((ROWS, COLS), dtype=bool)
+        calibrado_fabrica = False
 
     # Calibracion multipunto de fabrica (4 niveles de dosis): cancela no-linealidad y saltos entre bancos CMOS
-    fac_path = os.path.join(CAL, 'gain_1200x1650.fac.gn')
+    fac_path = _buscar_archivo_cal('gain_1200x1650.fac.gn')
     fac = None; fac_refs = None
-    if os.path.exists(fac_path):
+    if fac_path and os.path.getsize(fac_path) >= HDR + 4 * ROWS * COLS * 2:
         fb = open(fac_path, 'rb').read()
         arr = np.frombuffer(fb[HDR:], '<u2')
         if arr.size >= 4 * ROWS * COLS:
             fac = arr[:4 * ROWS * COLS].reshape(4, ROWS, COLS).astype(np.float32)[:, ::-1, :].copy()
             fac_refs = np.array([np.median(fac[k][valido]) for k in range(4)], dtype=np.float32)
 
-    _cache.update(g=g0, valido=valido, ref=ref, defecto=(t > 0) | raro, fac=fac, fac_refs=fac_refs)
+    _cache.update(g=g0, valido=valido, ref=ref, defecto=defecto, fac=fac, fac_refs=fac_refs, calibrado_fabrica=calibrado_fabrica)
     return _cache
 
 def corregir(expo, oscura):
@@ -96,9 +141,18 @@ def mejorar(img, perfil=PERFIL):
     """float32 calibrado -> (float32 0..1 con aire limpio oscuro y hueso/diente nitido, mascara activa)."""
     from scipy.ndimage import gaussian_filter
     c = _cal()
-    a = c['valido'] & (img > 250)
+    if img.shape == c['valido'].shape:
+        a = c['valido'] & (img > 250)
+    else:
+        val = np.ones(img.shape, dtype=bool)
+        if img.shape[0] > 12 and img.shape[1] > 12:
+            val[:4, :] = False; val[-4:, :] = False; val[:, :4] = False; val[:, -4:] = False
+        umbral = min(250.0, float(np.percentile(img, 5)) * 0.5)
+        a = val & (img > umbral)
     if not np.any(a):
-        return np.zeros_like(img, dtype=np.float32), a
+        a = np.ones(img.shape, dtype=bool)
+        if not np.any(img > 0):
+            return np.zeros_like(img, dtype=np.float32), a
     v = img[a][::4]
     i0 = float(np.percentile(v, 99.6))
     dens = np.clip(-np.log(np.maximum(img, 1.0) / max(i0, 1.0)), 0, 4).astype(np.float32)

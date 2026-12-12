@@ -24,7 +24,26 @@ class Pluto:
             if r: raise RuntimeError('config FTDI fallo %d' % r)
         c.FT_Purge(h, 3)
 
-    def close(self): self.d.FT_Close(self.h)
+    def close(self):
+        try:
+            if getattr(self, 'h', None):
+                self.d.FT_Close(self.h)
+                self.h = None
+        except Exception:
+            pass
+
+    def purge_buffers(self):
+        try:
+            if getattr(self, 'h', None):
+                self.d.FT_Purge(self.h, 3)
+        except Exception:
+            pass
+
+    def vivo(self):
+        if not getattr(self, 'h', None):
+            return False
+        q = ctypes.c_uint32()
+        return self.d.FT_GetQueueStatus(self.h, ctypes.byref(q)) == 0
 
     def write(self, b):
         n = ctypes.c_uint32(); r = self.d.FT_Write(self.h, b, len(b), ctypes.byref(n))
@@ -62,7 +81,7 @@ class Pluto:
         return r1, r2, r3
 
 if __name__ == '__main__':
-    p = Pluto('iRay88A0ACUEX2'); print('abierto')
+    p = Pluto(None); print('abierto')
     for r in p.handshake(): print(r[0], r[1][:24].hex() if r else None)
     print('LISTO: dispara los rayos X ahora (120 s)...', flush=True)
     t_end = time.time() + 120; frames = {0x22: np.zeros((ROWS, COLS), '<u2'), 0x23: np.zeros((ROWS, COLS), '<u2')}; cnt = {0x22: 0, 0x23: 0}

@@ -17,6 +17,18 @@ def limpiar_cache_usb():
     except Exception:
         pass
 
+def abrir_sensor_pluto(serial=None):
+    """Intenta abrir iRay Pluto vía libusb (Mac/Linux/WinUSB) y en Windows cae automáticamente a ftd2xx.dll oficial."""
+    err_usb = None
+    try:
+        return PlutoUsb(serial)
+    except Exception as e:
+        err_usb = e
+    try:
+        return Pluto(serial)
+    except Exception:
+        raise err_usb
+
 def _es_error_fatal_usb(err):
     s = repr(err).lower()
     return any(k in s for k in (
@@ -94,7 +106,7 @@ class PlutoUsb(Pluto):
         return len(d)
 
 if __name__ == '__main__':
-    p = PlutoUsb('iRay88A0ACUEX2'); print('abierto')
+    p = abrir_sensor_pluto(None); print('abierto')
     p.raw = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raw_stream.bin'), 'wb')
     for r in p.handshake(): print(r[0], r[1][:24].hex() if r else None)
     print('LISTO: dispara los rayos X ahora (120 s)...', flush=True)
