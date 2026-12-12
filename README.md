@@ -44,4 +44,4 @@ python launcher.py
 ```
 
 ## Licencia
-MIT — ver [LICENSE](LICENSE).
+Copyright (C) 2026 icris98 — GNU GPLv3 (ver [LICENSE](LICENSE)).
