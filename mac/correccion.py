@@ -68,15 +68,25 @@ def _cal():
 
     # Calibracion multipunto de fabrica (4 niveles de dosis): cancela no-linealidad y saltos entre bancos CMOS
     fac_path = _buscar_archivo_cal('gain_1200x1650.fac.gn')
-    fac = None; fac_refs = None
+    fac = None; fac_refs = None; fac_slopes = None
     if fac_path and os.path.getsize(fac_path) >= HDR + 4 * ROWS * COLS * 2:
         fb = open(fac_path, 'rb').read()
         arr = np.frombuffer(fb[HDR:], '<u2')
         if arr.size >= 4 * ROWS * COLS:
             fac = arr[:4 * ROWS * COLS].reshape(4, ROWS, COLS).astype(np.float32)[:, ::-1, :].copy()
             fac_refs = np.array([np.median(fac[k][valido]) for k in range(4)], dtype=np.float32)
+            f0, f1, f2, f3 = fac
+            r0, r1, r2, r3 = fac_refs
+            fac_slopes = (
+                (r0 / np.maximum(f0, 1.0)).astype(np.float32),
+                ((r1 - r0) / np.maximum(f1 - f0, 1.0)).astype(np.float32),
+                ((r2 - r1) / np.maximum(f2 - f1, 1.0)).astype(np.float32),
+                ((r3 - r2) / np.maximum(f3 - f2, 1.0)).astype(np.float32),
+            )
 
-    _cache.update(g=g0, valido=valido, ref=ref, defecto=defecto, fac=fac, fac_refs=fac_refs, calibrado_fabrica=calibrado_fabrica)
+    _cache.update(g=g0, g_inv=(ref / np.maximum(g0, 1.0)).astype(np.float32),
+                  valido=valido, ref=ref, defecto=defecto, fac=fac, fac_refs=fac_refs,
+                  fac_slopes=fac_slopes, calibrado_fabrica=calibrado_fabrica)
     return _cache
 
 def corregir(expo, oscura):
@@ -84,21 +94,28 @@ def corregir(expo, oscura):
     from scipy.ndimage import median_filter
     c = _cal()
     val = c['valido']
-    raw = np.clip(expo.astype(np.float32) - oscura.astype(np.float32), 0, None)
+    raw = expo.astype(np.float32)
+    raw -= oscura.astype(np.float32)
+    np.maximum(raw, 0.0, out=raw)
     raw[:2] = raw[2]
 
     if c['fac'] is not None:
-        f0, f1, f2, f3 = c['fac']
-        r0, r1, r2, r3 = c['fac_refs']
-        s0 = raw * (r0 / np.maximum(f0, 1.0))
-        s1 = r0 + (raw - f0) * ((r1 - r0) / np.maximum(f1 - f0, 1.0))
-        s2 = r1 + (raw - f1) * ((r2 - r1) / np.maximum(f2 - f1, 1.0))
-        s3 = r2 + (raw - f2) * ((r3 - r2) / np.maximum(f3 - f2, 1.0))
-        img = np.where(raw < f0, s0, np.where(raw < f1, s1, np.where(raw < f2, s2, s3)))
-        img = np.where(val, np.clip(img, 0, None), 0).astype(np.float32)
+        f0, f1, f2, _ = c['fac']
+        r0, r1, r2, _ = c['fac_refs']
+        k0, k1, k2, k3 = c['fac_slopes']
+        img = np.zeros(raw.shape, dtype=np.float32)
+        m0 = val & (raw < f0)
+        m1 = val & (~m0) & (raw < f1)
+        m2 = val & (~m0) & (~m1) & (raw < f2)
+        m3 = val & (~m0) & (~m1) & (~m2)
+        if np.any(m0): img[m0] = raw[m0] * k0[m0]
+        if np.any(m1): img[m1] = r0 + (raw[m1] - f0[m1]) * k1[m1]
+        if np.any(m2): img[m2] = r1 + (raw[m2] - f1[m2]) * k2[m2]
+        if np.any(m3): img[m3] = r2 + (raw[m3] - f2[m3]) * k3[m3]
+        np.maximum(img, 0.0, out=img)
     else:
-        img = np.where(val, raw * c['ref'] / np.maximum(c['g'], 1.0), 0).astype(np.float32)
-        img = np.clip(img, 0, None)
+        img = np.where(val, raw * c['g_inv'], 0.0).astype(np.float32)
+        np.maximum(img, 0.0, out=img)
 
     # Reparacion rapida de defectos conocidos + picos/polvo dinamicos (puntos blancos/negros)
     med3 = median_filter(img, size=3)

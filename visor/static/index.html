@@ -170,28 +170,92 @@ svg.ic-sm{width:13px;height:13px}
 .vacio{color:#8A8A8A;font-weight:600;border:1.5px dashed #333;border-radius:12px;padding:40px 60px;text-align:center}
 .viewer{min-width:0;max-width:100%}
 
-/* ---- Herramientas superiores ---- */
-.tools{flex-direction:column;align-items:stretch;gap:6px;padding:7px 10px;overflow:visible;min-width:0}
-.cat-tabs{display:flex;align-items:center;gap:5px;width:100%;overflow-x:auto}
-.cat-tab{display:inline-flex;align-items:center;gap:6px;padding:5.5px 11px;border-radius:9px;background:#1A1A1A;border:1px solid #2E2E2E;font-size:11.5px;font-weight:700;color:#D0D0D0;white-space:nowrap}
-.cat-tab.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
-.cat-tab.ia{background:rgba(251,191,36,.12);color:#FDE68A;border-color:rgba(251,191,36,.45)}
-.cat-tab.ia.on{background:#FBBF24;color:#0A0A0A;border-color:#FBBF24}
-.sub-bar{display:flex;width:100%;padding-top:6px;border-top:1px solid #1E1E1E}
-.sub-grp{display:none;align-items:center;gap:5px;flex-wrap:wrap;width:100%}
-.sub-grp.on{display:flex}
+/* ---- Herramientas superiores (Opción B: recuadro único solo iconos + franja filtros/B&C) ---- */
+.tools{
+  display:flex;align-items:center;justify-content:center;
+  padding:6px 10px;overflow:visible;min-width:0;border-bottom:1px solid #1E1E22
+}
+.tools-dock{
+  display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-start;
+  background:#121215;border:1px solid #2B2B30;border-radius:11px;
+  padding:4px 6px;width:100%;max-width:100%;
+  box-shadow:0 4px 16px rgba(0,0,0,.38)
+}
+.tool.ic-only{
+  width:30px;height:30px;padding:0;border-radius:8px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:#1A1A1E;border:1px solid #2C2C32;color:#DCDCE0;flex:none;
+  position:relative;transition:background .12s,border-color .12s,color .12s
+}
+.tool.ic-only:hover{background:#26262C;color:#fff;border-color:rgba(255,255,255,.28)}
+.tool.ic-only.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.tool.ic-only.ann-on{background:#38BDF8;color:#06121C;border-color:#38BDF8}
+.tool.ic-only.has-crop::after{
+  content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:#38BDF8
+}
+.tool.ic-only.ia-btn{background:rgba(251,191,36,.12);color:#FDE68A;border-color:rgba(251,191,36,.42)}
+.tool.ic-only.ia-btn:hover{background:rgba(251,191,36,.22);border-color:rgba(251,191,36,.65)}
+.tool.ic-only.ia-btn.busy{background:#FBBF24;color:#0A0A0A;border-color:#FBBF24}
+.tool.ic-only svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .tool{white-space:nowrap;padding:4.5px 7.5px;font-size:11.5px;display:inline-flex;align-items:center;gap:4px}
 .tool.sm{padding:4px 7px;font-size:11.5px}
-.kbd{font-size:9.5px;opacity:.55;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:0 3px;line-height:1.2}
-.tool.on .kbd,.cat-tab.on .kbd{border-color:rgba(0,0,0,.28)}
-.sep{width:1px;height:18px;background:#2A2A2A;margin:0 2px;flex:none}
-@media (max-width:1360px){.kbd{display:none}}
+.sep{width:1px;height:18px;background:#2C2C32;margin:0 2px;flex:none}
 
-/* ---- Franja dedicada de Brillo y Contraste (Opción C · Precisión) ---- */
+/* ---- Franja compacta: Filtros 16-bit + Brillo y Contraste ---- */
 .bc-strip{
-  display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center;
-  padding:7px 12px;background:#111113;border-bottom:1px solid #222226;flex:none
+  display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;
+  padding:6px 10px;background:#111113;border-bottom:1px solid #222226;flex:none
 }
+.flt-chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:none}
+.flt-chip{
+  padding:3.5px 8px;border-radius:7px;background:#1A1A1E;border:1px solid #2C2C32;
+  color:#D4D4D8;font-size:11px;font-weight:650;cursor:pointer;white-space:nowrap;
+  transition:background .12s,border-color .12s,color .12s
+}
+.flt-chip:hover{background:#25252B;color:#fff;border-color:rgba(255,255,255,.26)}
+.flt-chip.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.bc-sliders{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex:1 1 420px;min-width:0;align-items:center}
+.bc-strip .ctrl-sl{gap:5px;min-width:0;overflow:hidden}
+.bc-strip .ctrl-sl .s-lbl{min-width:auto;font-size:11px;flex:none}
+.bc-strip .ctrl-sl .s-track-wrap{min-width:44px;flex:1}
+.bc-strip .ctrl-sl .s-val{min-width:34px;font-size:11px;padding:1px 3px}
+@media (max-width:720px){
+  .bc-strip .sep{display:none}
+  .bc-sliders{grid-template-columns:1fr;flex:1 1 100%}
+}
+
+/* ---- Herramienta Recortar (overlay interactivo sobre la radiografía) ---- */
+.crop-bar{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:26;
+  display:none;align-items:center;gap:6px;
+  background:rgba(16,16,20,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:5px 8px;
+  box-shadow:0 12px 32px rgba(0,0,0,.7);font-size:11.5px;color:#E4E4E7
+}
+.crop-bar.on{display:flex}
+.crop-bar .cbtn{
+  padding:4px 9px;border-radius:7px;border:1px solid #35353D;background:#1E1E24;
+  color:#E4E4E7;font-size:11.5px;font-weight:650;cursor:pointer
+}
+.crop-bar .cbtn:hover{background:#2B2B33;color:#fff}
+.crop-bar .cbtn.pri{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.crop-bar .cbtn.pri:hover{background:#fff}
+.crop-bar .cbtn.dan{border-color:rgba(248,113,113,.45);color:#FCA5A5}
+.crop-ov{
+  position:absolute;inset:0;z-index:22;pointer-events:auto;cursor:crosshair
+}
+.crop-rect{
+  position:absolute;border:1.5px solid #38BDF8;
+  box-shadow:0 0 0 9999px rgba(0,0,0,.58);cursor:move;touch-action:none
+}
+.crop-hdl{
+  position:absolute;width:11px;height:11px;border-radius:3px;
+  background:#F2F2F2;border:1.5px solid #0A0A0A;box-shadow:0 1px 4px rgba(0,0,0,.7)
+}
+.crop-hdl.nw{left:-6px;top:-6px;cursor:nwse-resize}
+.crop-hdl.ne{right:-6px;top:-6px;cursor:nesw-resize}
+.crop-hdl.sw{left:-6px;bottom:-6px;cursor:nesw-resize}
+.crop-hdl.se{right:-6px;bottom:-6px;cursor:nwse-resize}
 .ctrl-sl{display:flex;align-items:center;gap:7px;min-width:0}
 .ctrl-sl .s-lbl{
   display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:650;
@@ -613,85 +677,63 @@ body{background:var(--bg);color:var(--ink)}
   <div class="col col-center">
     <div class="viewer">
       <div class="tools">
-        <div class="cat-tabs">
-          <button class="cat-tab on" data-cat="filtros">Filtros</button>
-          <button class="cat-tab" data-cat="medir">Medir</button>
-          <button class="cat-tab" data-cat="anotar">Anotar</button>
-          <button class="cat-tab" data-cat="imagen">Imagen</button>
-          <button class="cat-tab ia" data-cat="ia">✦ IA</button>
-          <button class="cat-tab" data-cat="comparar">Comparar</button>
-        </div>
-        <div class="sub-bar">
-          <div class="sub-grp on" data-sub="filtros">
-            <button class="tool sm on" data-f="normal">Normal <span class="kbd">1</span></button>
-            <button class="tool sm" data-f="endo">Endo <span class="kbd">2</span></button>
-            <button class="tool sm" data-f="caries">Caries <span class="kbd">3</span></button>
-            <button class="tool sm" data-f="perio">Perio <span class="kbd">4</span></button>
-            <button class="tool sm" data-f="nitidez">Nitidez <span class="kbd">5</span></button>
-            <button class="tool sm" data-f="relieve">Relieve <span class="kbd">6</span></button>
-            <div class="sp"></div>
-            <button class="tool sm" id="tOrig" title="Mantén pulsado (o tecla O) para ver la radiografía original sin filtros">Original <span class="kbd">O</span></button>
-            <button class="tool sm" id="tReset" title="Volver al estado original de esta toma"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Restablecer</button>
-          </div>
-          <div class="sub-grp" data-sub="medir">
-            <button class="tool" id="tMed" title="Regla de 2 puntos en milímetros (tecla M)">Regla <span class="kbd">M</span></button>
-            <button class="tool" id="tPol" title="Medir conducto curvo (varios clics, Enter o doble clic cierra)">Conducto</button>
-            <button class="tool" id="tCal" title="Calibrar con un objeto de largo conocido (lima o implante)">Calibrar</button>
-            <div class="sp"></div>
-            <button class="tool sm" id="tClr" title="Borrar mediciones de esta toma">× Medidas</button>
-          </div>
-          <div class="sub-grp" data-sub="anotar">
-            <button class="tool" id="tFle" title="Dibujar flecha sobre la radiografía">↗ Flecha</button>
-            <button class="tool" id="tCir" title="Marcar zona circular sobre la radiografía">◯ Círculo</button>
-            <button class="tool" id="tTxt" title="Agregar texto sobre la radiografía">T Texto</button>
-            <div class="sp"></div>
-            <button class="tool sm" id="tClrA" title="Borrar anotaciones de esta toma">× Anotaciones</button>
-          </div>
-          <div class="sub-grp" data-sub="imagen">
-            <button class="tool" id="tZin" title="Acercar">+</button>
-            <button class="tool" id="tZout" title="Alejar">−</button>
-            <button class="tool" id="tZ1" title="Restablecer zoom y encuadre">1×</button>
-            <span class="sep"></span>
-            <button class="tool" id="tRot" title="Rotar 90° (tecla R)">Rotar <span class="kbd">R</span></button>
-            <button class="tool" id="tFH" title="Voltear horizontal (espejo)">⇄ Espejo</button>
-            <button class="tool" id="tFV" title="Voltear vertical">⇅ Voltear</button>
-            <button class="tool" id="tInv" title="Negativo / invertir tonos (tecla I)">Invertir <span class="kbd">I</span></button>
-            <span class="sep"></span>
-            <button class="tool" id="tLupa" title="Lupa clínica 2.6× sobre el cursor (tecla L)"><svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>Lupa <span class="kbd">L</span></button>
-          </div>
-          <div class="sub-grp" data-sub="ia">
-            <button class="tool ia-btn" id="tIa" title="Analizar esta radiografía con IA">✦ Analizar radiografía</button>
-            <button class="tool sm" id="tIaVer" title="Mostrar u ocultar marcas de IA sobre la radiografía">Mostrar/ocultar marcas IA</button>
-          </div>
-          <div class="sub-grp" data-sub="comparar">
-            <button class="tool" id="tCmp" title="Comparar con otro estudio del mismo paciente">Comparar estudios</button>
-            <span class="sep"></span>
-            <button class="tool on" data-v="1">1 toma</button>
-            <button class="tool" data-v="2">2 tomas</button>
-            <button class="tool" data-v="4">4 tomas</button>
-          </div>
+        <div class="tools-dock" role="toolbar" aria-label="Herramientas de radiografía">
+          <button class="tool ic-only" id="tRot" title="Rotar 90° (tecla R)" aria-label="Rotar 90 grados"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+          <button class="tool ic-only" id="tFH" title="Girar horizontal / Espejo" aria-label="Girar horizontal"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5V7z"/><path d="M16 7l5 5-5 5V7z"/></svg></button>
+          <button class="tool ic-only" id="tFV" title="Girar vertical / Voltear" aria-label="Girar vertical"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 8l5-5 5 5H7z"/><path d="M7 16l5 5 5-5H7z"/></svg></button>
+          <button class="tool ic-only" id="tCrop" title="Recortar radiografía (tecla C)" aria-label="Recortar"><svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg></button>
+          <span class="sep"></span>
+          <button class="tool ic-only" id="tMed" title="Medir regla en milímetros (tecla M)" aria-label="Regla"><svg viewBox="0 0 24 24"><path d="M3 21 21 3"/><path d="m7 17 2 2m3-7 2 2m3-7 2 2"/></svg></button>
+          <button class="tool ic-only" id="tPol" title="Medir conducto curvo (varios clics, Enter o doble clic cierra)" aria-label="Medir conducto"><svg viewBox="0 0 24 24"><path d="M4 19c2-7 6-9 9-6s5-2 7-8"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/></svg></button>
+          <button class="tool ic-only" id="tFle" title="Anotar flecha" aria-label="Flecha"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></svg></button>
+          <button class="tool ic-only" id="tCir" title="Anotar círculo" aria-label="Círculo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+          <button class="tool ic-only" id="tTxt" title="Anotar texto" aria-label="Texto"><svg viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6"/></svg></button>
+          <span class="sep"></span>
+          <button class="tool ic-only" id="tInv" title="Invertir tonos / Negativo (tecla I)" aria-label="Invertir"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg></button>
+          <button class="tool ic-only" id="tLupa" title="Lupa clínica 2.6× (tecla L)" aria-label="Lupa"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></button>
+          <button class="tool ic-only" id="tOrig" title="Mantén pulsado (o tecla O) para ver la radiografía original" aria-label="Ver original"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          <span class="sep"></span>
+          <button class="tool ic-only" id="tCal" title="Calibrar escala con lima o implante" aria-label="Calibrar"><svg viewBox="0 0 24 24"><path d="M2 12h20M6 8v8m4-6v4m4-6v4m4-6v8"/></svg></button>
+          <button class="tool ic-only" id="tCmp" title="Comparar con otro estudio del paciente" aria-label="Comparar estudios"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg></button>
+          <button class="tool ic-only on" data-v="1" title="Vista de 1 toma" aria-label="1 toma"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></button>
+          <button class="tool ic-only" data-v="2" title="Vista de 2 tomas" aria-label="2 tomas"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button>
+          <button class="tool ic-only" data-v="4" title="Vista de 4 tomas" aria-label="4 tomas"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 12h18"/></svg></button>
+          <button class="tool ic-only ia-btn" id="tIa" title="Analizar esta radiografía con IA" aria-label="Analizar con IA"><svg viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/></svg></button>
+          <button class="tool ic-only" id="tClrAll" title="Borrar medidas y anotaciones de esta toma" aria-label="Borrar marcas"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg></button>
+          <button class="tool ic-only" id="tReset" title="Restablecer todos los ajustes y recorte de esta toma" aria-label="Restablecer"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
         </div>
       </div>
       <div class="bc-strip" id="bcStrip">
-        <div class="ctrl-sl">
-          <span class="s-lbl"><svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>Brillo</span>
-          <button type="button" class="nudge" data-nudge="bri" data-d="-5" title="Bajar brillo 5%">−</button>
-          <div class="s-track-wrap">
-            <span class="s-tick" style="left:42.8%" title="Normal (100%)"></span>
-            <input type="range" id="rBri" min="40" max="180" value="100">
-          </div>
-          <button type="button" class="nudge" data-nudge="bri" data-d="5" title="Subir brillo 5%">+</button>
-          <span class="s-val" id="vBri" title="Doble clic para volver a 100%">100%</span>
+        <div class="flt-chips" role="group" aria-label="Filtros 16-bit">
+          <button class="flt-chip on" data-f="normal" title="Filtro Normal (tecla 1)">Normal</button>
+          <button class="flt-chip" data-f="endo" title="Filtro Endodoncia (tecla 2)">Endo</button>
+          <button class="flt-chip" data-f="caries" title="Filtro Caries (tecla 3)">Caries</button>
+          <button class="flt-chip" data-f="perio" title="Filtro Periodoncia (tecla 4)">Perio</button>
+          <button class="flt-chip" data-f="nitidez" title="Filtro Nitidez (tecla 5)">Nitidez</button>
+          <button class="flt-chip" data-f="relieve" title="Filtro Relieve (tecla 6)">Relieve</button>
         </div>
-        <div class="ctrl-sl">
-          <span class="s-lbl"><svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>Contraste</span>
-          <button type="button" class="nudge" data-nudge="con" data-d="-5" title="Bajar contraste 5%">−</button>
-          <div class="s-track-wrap">
-            <span class="s-tick" style="left:33.3%" title="Normal (100%)"></span>
-            <input type="range" id="rCon" min="40" max="220" value="100">
+        <span class="sep"></span>
+        <div class="bc-sliders">
+          <div class="ctrl-sl">
+            <span class="s-lbl"><svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>Brillo</span>
+            <button type="button" class="nudge" data-nudge="bri" data-d="-5" title="Bajar brillo 5%">−</button>
+            <div class="s-track-wrap">
+              <span class="s-tick" style="left:42.8%" title="Normal (100%)"></span>
+              <input type="range" id="rBri" min="40" max="180" value="100">
+            </div>
+            <button type="button" class="nudge" data-nudge="bri" data-d="5" title="Subir brillo 5%">+</button>
+            <span class="s-val" id="vBri" title="Doble clic para volver a 100%">100%</span>
           </div>
-          <button type="button" class="nudge" data-nudge="con" data-d="5" title="Subir contraste 5%">+</button>
-          <span class="s-val" id="vCon" title="Doble clic para volver a 100%">100%</span>
+          <div class="ctrl-sl">
+            <span class="s-lbl"><svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>Contraste</span>
+            <button type="button" class="nudge" data-nudge="con" data-d="-5" title="Bajar contraste 5%">−</button>
+            <div class="s-track-wrap">
+              <span class="s-tick" style="left:33.3%" title="Normal (100%)"></span>
+              <input type="range" id="rCon" min="40" max="220" value="100">
+            </div>
+            <button type="button" class="nudge" data-nudge="con" data-d="5" title="Subir contraste 5%">+</button>
+            <span class="s-val" id="vCon" title="Doble clic para volver a 100%">100%</span>
+          </div>
         </div>
       </div>
       <div class="stage" id="stage">
@@ -703,6 +745,12 @@ body{background:var(--bg);color:var(--ink)}
         <div class="lupa-lens" id="lupaLens"><canvas id="lupaCv" width="368" height="368"></canvas></div>
         <div class="wl-hud" id="wlHud"></div>
         <div class="orig-badge" id="origBadge">Vista original · suelta O para volver</div>
+        <div class="crop-bar" id="cropBar">
+          <span>Recortar:</span>
+          <button type="button" class="cbtn pri" id="cropOk">Aplicar</button>
+          <button type="button" class="cbtn dan" id="cropClr">Quitar recorte</button>
+          <button type="button" class="cbtn" id="cropCan">Cancelar</button>
+        </div>
         <div class="item-pop" id="itemPop"></div>
         <div class="zoom-hud" id="zoomHud">
           <button type="button" class="z-btn" id="zOut" title="Alejar">−</button>
@@ -938,7 +986,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const api=(u,m='GET',b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json():Promise.reject(r.status));
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ESC=0.02,ESCG=false;
-const AJ_DEF=()=>({filtro:'normal',rot:0,flipH:false,flipV:false,inv:false,bri:100,con:100,mm_px:ESC,calibrada:false,sin_escala:false,medidas:[],anotaciones:[],ia:null});
+const AJ_DEF=()=>({filtro:'normal',rot:0,flipH:false,flipV:false,inv:false,bri:100,con:100,mm_px:ESC,calibrada:false,sin_escala:false,medidas:[],anotaciones:[],ia:null,crop:null});
 // Imagen importada sin escala y sin calibrar: las medidas van en pixeles, no en mm inventados.
 const sinEscala=a=>!!(a&&a.sin_escala&&!a.calibrada);
 const txtDist=(d,a)=>sinEscala(a)?Math.round(d.px)+' px':d.mm.toFixed(1)+' mm';
@@ -1014,9 +1062,22 @@ function setModo(m){
   $('#tMed').classList.toggle('on',S.modo==='linea');
   $('#tPol').classList.toggle('on',S.modo==='poli');
   $('#tCal').classList.toggle('on',S.modo==='cal');
+  $('#tCrop').classList.toggle('on',S.modo==='crop');
   $('#tFle').classList.toggle('ann-on',S.modo==='flecha');
   $('#tCir').classList.toggle('ann-on',S.modo==='circulo');
   $('#tTxt').classList.toggle('ann-on',S.modo==='texto');
+  const cb=$('#cropBar');
+  if(S.modo==='crop'){
+    const t=sel(),a=ajDe(t);
+    S.cropDraft=a.crop?Object.assign({},a.crop):{x:0.1,y:0.1,w:0.8,h:0.8};
+    if(cb)cb.classList.add('on');
+    aplicaTransform();renderCropOv();
+  }else{
+    S.cropDraft=null;
+    if(cb)cb.classList.remove('on');
+    const ov=$('#cropOv');if(ov)ov.remove();
+    aplicaTransform();
+  }
   $('#stage').style.cursor=S.modo?'crosshair':(S.zoom>1?'grab':'');
   renderSvg();renderOv();
 }
@@ -1033,8 +1094,88 @@ function aplicaTransform(){
   if(!cap||!t)return;
   clampPan();
   const a=ajDe(t);
-  cap.style.transform=`translate(${S.panX.toFixed(1)}px,${S.panY.toFixed(1)}px) scale(${S.zoom.toFixed(4)}) rotate(${a.rot}deg) scaleX(${a.flipH?-1:1}) scaleY(${a.flipV?-1:1})`;
+  const cr=(S.modo!=='crop'&&a.crop&&a.crop.w>0.04&&a.crop.h>0.04)?a.crop:null;
+  if(cr){
+    const top=(cr.y*100).toFixed(3)+'%',right=((1-cr.x-cr.w)*100).toFixed(3)+'%',bottom=((1-cr.y-cr.h)*100).toFixed(3)+'%',left=(cr.x*100).toFixed(3)+'%';
+    cap.style.clipPath=`inset(${top} ${right} ${bottom} ${left})`;
+    const zc=Math.min(3.5,Math.min(1/cr.w,1/cr.h)*0.96);
+    const ox=(0.5-(cr.x+cr.w/2))*100,oy=(0.5-(cr.y+cr.h/2))*100;
+    cap.style.transform=`translate(${S.panX.toFixed(1)}px,${S.panY.toFixed(1)}px) scale(${(S.zoom*zc).toFixed(4)}) rotate(${a.rot}deg) scaleX(${a.flipH?-1:1}) scaleY(${a.flipV?-1:1}) translate(${ox.toFixed(2)}%,${oy.toFixed(2)}%)`;
+  }else{
+    cap.style.clipPath='';
+    cap.style.transform=`translate(${S.panX.toFixed(1)}px,${S.panY.toFixed(1)}px) scale(${S.zoom.toFixed(4)}) rotate(${a.rot}deg) scaleX(${a.flipH?-1:1}) scaleY(${a.flipV?-1:1})`;
+  }
   $('#stage').style.cursor=S.modo?'crosshair':(S.zoom>1?'grab':'');
+}
+function renderCropOv(){
+  const cap=$('#cap'),im=$('#mainimg');
+  const prev=$('#cropOv');if(prev)prev.remove();
+  if(S.modo!=='crop'||!cap||!im||!S.cropDraft)return;
+  const ov=document.createElement('div');ov.id='cropOv';ov.className='crop-ov';
+  const r=document.createElement('div');r.className='crop-rect';
+  r.innerHTML='<i class="crop-hdl nw" data-h="nw"></i><i class="crop-hdl ne" data-h="ne"></i><i class="crop-hdl sw" data-h="sw"></i><i class="crop-hdl se" data-h="se"></i>';
+  ov.appendChild(r);cap.appendChild(ov);
+  const paint=()=>{
+    const d=S.cropDraft;
+    r.style.left=(d.x*100)+'%';r.style.top=(d.y*100)+'%';
+    r.style.width=(d.w*100)+'%';r.style.height=(d.h*100)+'%';
+  };
+  paint();
+  const ptNorm=ev=>{
+    const box=im.getBoundingClientRect();
+    let nx=(ev.clientX-box.left)/Math.max(1,box.width);
+    let ny=(ev.clientY-box.top)/Math.max(1,box.height);
+    const t=sel(),a=ajDe(t);
+    const rot=((a.rot%360)+360)%360;
+    if(rot===90){const tmp=nx;nx=ny;ny=1-tmp;}
+    else if(rot===180){nx=1-nx;ny=1-ny;}
+    else if(rot===270){const tmp=nx;nx=1-ny;ny=tmp;}
+    if(a.flipH)nx=1-nx;
+    if(a.flipV)ny=1-ny;
+    return [Math.max(0,Math.min(1,nx)),Math.max(0,Math.min(1,ny))];
+  };
+  let drag=null;
+  ov.onpointerdown=ev=>{
+    ev.preventDefault();ev.stopPropagation();
+    const h=ev.target.dataset&&ev.target.dataset.h;
+    const p=ptNorm(ev),d=Object.assign({},S.cropDraft);
+    if(h)drag={tipo:h,p0:p,d0:d};
+    else if(ev.target===r)drag={tipo:'move',p0:p,d0:d};
+    else drag={tipo:'new',p0:p,d0:{x:p[0],y:p[1],w:0.05,h:0.05}};
+    ov.setPointerCapture(ev.pointerId);
+  };
+  ov.onpointermove=ev=>{
+    if(!drag)return;
+    const [nx,ny]=ptNorm(ev),[x0,y0]=drag.p0,d=drag.d0,MIN=0.08;
+    const dx=nx-x0,dy=ny-y0;
+    if(drag.tipo==='move'){
+      S.cropDraft={x:Math.max(0,Math.min(1-d.w,d.x+dx)),y:Math.max(0,Math.min(1-d.h,d.y+dy)),w:d.w,h:d.h};
+    }else if(drag.tipo==='new'){
+      const lx=Math.min(x0,nx),ty=Math.min(y0,ny),rx=Math.max(x0,nx),by=Math.max(y0,ny);
+      S.cropDraft={x:lx,y:ty,w:Math.max(MIN,rx-lx),h:Math.max(MIN,by-ty)};
+    }else{
+      let lx=d.x,ty=d.y,rx=d.x+d.w,by=d.y+d.h;
+      if(drag.tipo.includes('w'))lx=Math.max(0,Math.min(rx-MIN,d.x+dx));
+      if(drag.tipo.includes('e'))rx=Math.min(1,Math.max(lx+MIN,rx+dx));
+      if(drag.tipo.includes('n'))ty=Math.max(0,Math.min(by-MIN,d.y+dy));
+      if(drag.tipo.includes('s'))by=Math.min(1,Math.max(ty+MIN,by+dy));
+      S.cropDraft={x:lx,y:ty,w:rx-lx,h:by-ty};
+    }
+    paint();
+  };
+  ov.onpointerup=ev=>{if(drag){drag=null;try{ov.releasePointerCapture(ev.pointerId);}catch(_){}}};
+}
+function aplicarCrop(){
+  const t=sel();if(!t||t.estado!='lista'||!S.cropDraft)return;
+  const d=S.cropDraft;
+  t.ajustes=ajDe(t);
+  t.ajustes.crop={x:+d.x.toFixed(5),y:+d.y.toFixed(5),w:+d.w.toFixed(5),h:+d.h.toFixed(5)};
+  guardaAjustes(true);setModo(null);renderTools();aplicaTransform();toast('Recorte aplicado (reversible en Restablecer)');
+}
+function quitarCrop(){
+  const t=sel();if(!t||t.estado!='lista')return;
+  t.ajustes=ajDe(t);t.ajustes.crop=null;
+  guardaAjustes(true);setModo(null);renderTools();aplicaTransform();toast('Recorte quitado');
 }
 function filtroCss(a){return `invert(${a.inv?1:0}) brightness(${a.bri}%) contrast(${a.con}%)`;}
 
@@ -1167,6 +1308,7 @@ function renderTools(){
   $('#tInv').classList.toggle('on',ok&&a.inv);
   $('#tFH').classList.toggle('on',ok&&a.flipH);
   $('#tFV').classList.toggle('on',ok&&a.flipV);
+  $('#tCrop').classList.toggle('has-crop',ok&&!!a.crop);
   $('#tCmp').classList.toggle('on',S.cmp);
   $('#rBri').value=a.bri;$('#rCon').value=a.con;
   const vb=$('#vBri'),vc=$('#vCon');
@@ -1193,7 +1335,8 @@ function renderOv(){
     :S.modo==='flecha'?'Flecha: clic en el origen y luego en la punta (Esc cancela)'
     :S.modo==='circulo'?'Círculo: clic en el centro y luego en el borde (Esc cancela)'
     :S.modo==='texto'?'Texto: clic en el punto de la radiografía donde va la etiqueta'
-    :`Filtro: ${a.filtro} · `+(sinEscala(a)?'Escala: desconocida (imagen importada). Calibra con una lima o implante de largo conocido para medir en mm':`Escala: ${(a.mm_px*1000).toFixed(1)} µm/px (${a.calibrada?'calibrada en esta toma':ESCG?'calibrada para el sensor':'sensor 20 µm'})`)+(a.medidas.length?` · ${a.medidas.length} medida${a.medidas.length==1?'':'s'}`:'')+(a.anotaciones.length?` · ${a.anotaciones.length} anot.`:'');
+    :S.modo==='crop'?'Recortar: arrastra las esquinas o dibuja el área · Enter aplica · Esc cancela'
+    :`Filtro: ${a.filtro} · `+(sinEscala(a)?'Escala: desconocida (imagen importada). Calibra con una lima o implante de largo conocido para medir en mm':`Escala: ${(a.mm_px*1000).toFixed(1)} µm/px (${a.calibrada?'calibrada en esta toma':ESCG?'calibrada para el sensor':'sensor 20 µm'})`)+(a.crop?' · recortada':'')+(a.medidas.length?` · ${a.medidas.length} medida${a.medidas.length==1?'':'s'}`:'')+(a.anotaciones.length?` · ${a.anotaciones.length} anot.`:'');
   oc.textContent=hint;oc.classList.toggle('cal',!!S.modo);
 }
 
@@ -1644,6 +1787,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){cerrarDropPac();cerrarItemPop();if(S.lupa)setLupa(false);if(S.modo)setModo(null);$$('.mod.on').forEach(m=>m.classList.remove('on'));cerrarDrawers();return;}
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(e.key==='Enter'&&S.modo==='poli'&&S.curPts.length>=2)cerrarPoli();
+  if(e.key==='Enter'&&S.modo==='crop'){e.preventDefault();aplicarCrop();return;}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='c'){
     const selTxt=window.getSelection?window.getSelection().toString():'';
     if(!selTxt&&sel()&&sel().estado=='lista'){e.preventDefault();$('#bCopy').click();}
@@ -1666,8 +1810,9 @@ addEventListener('keydown',e=>{
   const fltKeys={'1':'normal','2':'endo','3':'caries','4':'perio','5':'nitidez','6':'relieve'};
   if(fltKeys[k]){const b=$(`[data-f="${fltKeys[k]}"]`);if(b)b.click();return;}
   if(k==='r'){$('#tRot').click();return;}
+  if(k==='c'){$('#tCrop').click();return;}
   if(k==='i'){$('#tInv').click();return;}
-  if(k==='m'){setCat('medir');$('#tMed').click();return;}
+  if(k==='m'){$('#tMed').click();return;}
   if(k==='f'){$('#btnFoco').click();}
 });
 addEventListener('keyup',e=>{if(e.key.toLowerCase()==='o')setOrigPreview(false);});
@@ -1984,12 +2129,7 @@ if($('#fSonido'))$('#fSonido').onchange=e=>{
 };
 $('#pill').onclick=abrirModFuentes;
 $('#btnFuentes').onclick=abrirModFuentes;
-function setCat(cat){
-  $$('[data-cat]').forEach(b=>b.classList.toggle('on',b.dataset.cat===cat));
-  $$('[data-sub]').forEach(g=>g.classList.toggle('on',g.dataset.sub===cat));
-}
-$$('[data-cat]').forEach(b=>b.onclick=()=>setCat(b.dataset.cat));
-$('#tIaVer').onclick=()=>$('#iaVerBtn').click();
+function setCat(){}
 $('#btnFoco').onclick=()=>{
   const on=document.body.classList.toggle('foco');
   $('#btnFoco').classList.toggle('on',on);
@@ -2104,12 +2244,13 @@ $('#bPdfToma').onclick=()=>{const t=sel();if(!t||t.estado!='lista')return toast(
 $('#bPdf').onclick=()=>{if(!S.est)return toast('Abre un estudio');const {anot,notas,datos}=qExp();location=`/api/estudios/${S.est.id}/pdf?notas=${notas}&datos=${datos}&anot=${anot}&ia=${anot}`;};
 
 const mutAj=(fn,inmediato=true)=>{const t=sel();if(!t||t.estado!='lista')return;t.ajustes=ajDe(t);fn(t.ajustes);guardaAjustes(inmediato);renderTools();aplicaTransform();const im=$('#mainimg');if(im)im.style.filter=filtroCss(t.ajustes);renderOv();};
-$('#tZin').onclick=()=>{S.zoom=Math.min(S.zoom*1.25,6);aplicaTransform();};
-$('#tZout').onclick=()=>{S.zoom=Math.max(S.zoom/1.25,0.4);aplicaTransform();};
-$('#tZ1').onclick=resetZoom;
 $('#tRot').onclick=()=>mutAj(a=>{a.rot=(a.rot+90)%360;});
 $('#tFH').onclick=()=>mutAj(a=>{a.flipH=!a.flipH;});
 $('#tFV').onclick=()=>mutAj(a=>{a.flipV=!a.flipV;});
+$('#tCrop').onclick=()=>{const t=sel();if(!t||t.estado!='lista')return toast('Elige una radiografía ya capturada');if(S.cmp||S.vista>1){S.cmp=false;S.vista=1;renderVisor();}setModo('crop');};
+$('#cropOk').onclick=aplicarCrop;
+$('#cropClr').onclick=quitarCrop;
+$('#cropCan').onclick=()=>setModo(null);
 $('#tInv').onclick=()=>mutAj(a=>{a.inv=!a.inv;});
 $('#tMed').onclick=()=>setModo('linea');
 $('#tPol').onclick=()=>setModo('poli');
@@ -2117,8 +2258,7 @@ $('#tCal').onclick=()=>setModo('cal');
 $('#tFle').onclick=()=>setModo('flecha');
 $('#tCir').onclick=()=>setModo('circulo');
 $('#tTxt').onclick=()=>setModo('texto');
-$('#tClr').onclick=()=>{const t=sel();if(!t||t.estado!='lista')return;t.ajustes=ajDe(t);if(!t.ajustes.medidas.length)return toast('Esta toma no tiene medidas');t.ajustes.medidas=[];guardaAjustes(true);renderSvg();renderOv();toast('Medidas borradas');};
-$('#tClrA').onclick=()=>{const t=sel();if(!t||t.estado!='lista')return;t.ajustes=ajDe(t);if(!t.ajustes.anotaciones.length)return toast('Esta toma no tiene anotaciones');t.ajustes.anotaciones=[];guardaAjustes(true);renderSvg();renderOv();toast('Anotaciones borradas');};
+$('#tClrAll').onclick=()=>{const t=sel();if(!t||t.estado!='lista')return;t.ajustes=ajDe(t);const n=(t.ajustes.medidas||[]).length+(t.ajustes.anotaciones||[]).length;if(!n)return toast('Esta toma no tiene medidas ni anotaciones');t.ajustes.medidas=[];t.ajustes.anotaciones=[];guardaAjustes(true);renderSvg();renderOv();toast('Medidas y anotaciones borradas');};
 $('#iaModoC').onclick=()=>{S.iaModo='clinico';renderIA();};
 $('#iaModoP').onclick=()=>{S.iaModo='paciente';renderIA();};
 $('#iaVerBtn').onclick=()=>{const t=sel();if(!t||!t.ajustes||!t.ajustes.ia)return;t.ajustes.ia.visible=(t.ajustes.ia.visible===false);guardaAjustes(true);renderSvg();renderIA();};
@@ -2240,13 +2380,16 @@ async function comprobarActualizacion(manual){
         $('#updOk').disabled=false;
       };
     }else if(manual){
-      toast('Ya tienes la última versión instalada (v'+(r.actual||'1.4.0')+')',3200);
+      toast('Ya tienes la última versión instalada (v'+(r.actual||'1.5.0')+')',3200);
     }
   }catch(_){if(manual)toast('No se pudo comprobar actualizaciones en este momento');}
 }
 if($('#logoVer'))$('#logoVer').onclick=()=>comprobarActualizacion(true);
 setTimeout(()=>comprobarActualizacion(false),2500);
-setInterval(sondeo,500);sondeo();renderPacActivo();cargarHist();cargarPac().then(async()=>{const eid=new URLSearchParams(location.search).get('est');if(eid){const e=await api('/api/estudios/'+eid).catch(()=>null);if(e&&e.paciente){S.pac=e.paciente;await abrirEstudio(e.id,true);cargarPac();}}});render();
+let sondeoEnCurso=false,sondeoPend=false;
+async function pedirSondeo(){if(sondeoEnCurso){sondeoPend=true;return;}sondeoEnCurso=true;try{await sondeo();}finally{sondeoEnCurso=false;if(sondeoPend){sondeoPend=false;pedirSondeo();}}}
+if(typeof EventSource!=='undefined'){try{const es=new EventSource('/api/eventos');es.onmessage=()=>pedirSondeo();}catch(_){}}
+setInterval(pedirSondeo,1800);pedirSondeo();renderPacActivo();cargarHist();cargarPac().then(async()=>{const eid=new URLSearchParams(location.search).get('est');if(eid){const e=await api('/api/estudios/'+eid).catch(()=>null);if(e&&e.paciente){S.pac=e.paciente;await abrirEstudio(e.id,true);cargarPac();}}});render();
 </script>
 
 </body></html>

@@ -94,28 +94,92 @@ svg.ic-sm{width:13px;height:13px}
 .vacio{color:#8A8A8A;font-weight:600;border:1.5px dashed #333;border-radius:12px;padding:40px 60px;text-align:center}
 .viewer{min-width:0;max-width:100%}
 
-/* ---- Herramientas superiores ---- */
-.tools{flex-direction:column;align-items:stretch;gap:6px;padding:7px 10px;overflow:visible;min-width:0}
-.cat-tabs{display:flex;align-items:center;gap:5px;width:100%;overflow-x:auto}
-.cat-tab{display:inline-flex;align-items:center;gap:6px;padding:5.5px 11px;border-radius:9px;background:#1A1A1A;border:1px solid #2E2E2E;font-size:11.5px;font-weight:700;color:#D0D0D0;white-space:nowrap}
-.cat-tab.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
-.cat-tab.ia{background:rgba(251,191,36,.12);color:#FDE68A;border-color:rgba(251,191,36,.45)}
-.cat-tab.ia.on{background:#FBBF24;color:#0A0A0A;border-color:#FBBF24}
-.sub-bar{display:flex;width:100%;padding-top:6px;border-top:1px solid #1E1E1E}
-.sub-grp{display:none;align-items:center;gap:5px;flex-wrap:wrap;width:100%}
-.sub-grp.on{display:flex}
+/* ---- Herramientas superiores (Opción B: recuadro único solo iconos + franja filtros/B&C) ---- */
+.tools{
+  display:flex;align-items:center;justify-content:center;
+  padding:6px 10px;overflow:visible;min-width:0;border-bottom:1px solid #1E1E22
+}
+.tools-dock{
+  display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-start;
+  background:#121215;border:1px solid #2B2B30;border-radius:11px;
+  padding:4px 6px;width:100%;max-width:100%;
+  box-shadow:0 4px 16px rgba(0,0,0,.38)
+}
+.tool.ic-only{
+  width:30px;height:30px;padding:0;border-radius:8px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:#1A1A1E;border:1px solid #2C2C32;color:#DCDCE0;flex:none;
+  position:relative;transition:background .12s,border-color .12s,color .12s
+}
+.tool.ic-only:hover{background:#26262C;color:#fff;border-color:rgba(255,255,255,.28)}
+.tool.ic-only.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.tool.ic-only.ann-on{background:#38BDF8;color:#06121C;border-color:#38BDF8}
+.tool.ic-only.has-crop::after{
+  content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:#38BDF8
+}
+.tool.ic-only.ia-btn{background:rgba(251,191,36,.12);color:#FDE68A;border-color:rgba(251,191,36,.42)}
+.tool.ic-only.ia-btn:hover{background:rgba(251,191,36,.22);border-color:rgba(251,191,36,.65)}
+.tool.ic-only.ia-btn.busy{background:#FBBF24;color:#0A0A0A;border-color:#FBBF24}
+.tool.ic-only svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .tool{white-space:nowrap;padding:4.5px 7.5px;font-size:11.5px;display:inline-flex;align-items:center;gap:4px}
 .tool.sm{padding:4px 7px;font-size:11.5px}
-.kbd{font-size:9.5px;opacity:.55;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:0 3px;line-height:1.2}
-.tool.on .kbd,.cat-tab.on .kbd{border-color:rgba(0,0,0,.28)}
-.sep{width:1px;height:18px;background:#2A2A2A;margin:0 2px;flex:none}
-@media (max-width:1360px){.kbd{display:none}}
+.sep{width:1px;height:18px;background:#2C2C32;margin:0 2px;flex:none}
 
-/* ---- Franja dedicada de Brillo y Contraste (Opción C · Precisión) ---- */
+/* ---- Franja compacta: Filtros 16-bit + Brillo y Contraste ---- */
 .bc-strip{
-  display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center;
-  padding:7px 12px;background:#111113;border-bottom:1px solid #222226;flex:none
+  display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;
+  padding:6px 10px;background:#111113;border-bottom:1px solid #222226;flex:none
 }
+.flt-chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:none}
+.flt-chip{
+  padding:3.5px 8px;border-radius:7px;background:#1A1A1E;border:1px solid #2C2C32;
+  color:#D4D4D8;font-size:11px;font-weight:650;cursor:pointer;white-space:nowrap;
+  transition:background .12s,border-color .12s,color .12s
+}
+.flt-chip:hover{background:#25252B;color:#fff;border-color:rgba(255,255,255,.26)}
+.flt-chip.on{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.bc-sliders{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex:1 1 420px;min-width:0;align-items:center}
+.bc-strip .ctrl-sl{gap:5px;min-width:0;overflow:hidden}
+.bc-strip .ctrl-sl .s-lbl{min-width:auto;font-size:11px;flex:none}
+.bc-strip .ctrl-sl .s-track-wrap{min-width:44px;flex:1}
+.bc-strip .ctrl-sl .s-val{min-width:34px;font-size:11px;padding:1px 3px}
+@media (max-width:720px){
+  .bc-strip .sep{display:none}
+  .bc-sliders{grid-template-columns:1fr;flex:1 1 100%}
+}
+
+/* ---- Herramienta Recortar (overlay interactivo sobre la radiografía) ---- */
+.crop-bar{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:26;
+  display:none;align-items:center;gap:6px;
+  background:rgba(16,16,20,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:5px 8px;
+  box-shadow:0 12px 32px rgba(0,0,0,.7);font-size:11.5px;color:#E4E4E7
+}
+.crop-bar.on{display:flex}
+.crop-bar .cbtn{
+  padding:4px 9px;border-radius:7px;border:1px solid #35353D;background:#1E1E24;
+  color:#E4E4E7;font-size:11.5px;font-weight:650;cursor:pointer
+}
+.crop-bar .cbtn:hover{background:#2B2B33;color:#fff}
+.crop-bar .cbtn.pri{background:#F2F2F2;color:#0A0A0A;border-color:#F2F2F2}
+.crop-bar .cbtn.pri:hover{background:#fff}
+.crop-bar .cbtn.dan{border-color:rgba(248,113,113,.45);color:#FCA5A5}
+.crop-ov{
+  position:absolute;inset:0;z-index:22;pointer-events:auto;cursor:crosshair
+}
+.crop-rect{
+  position:absolute;border:1.5px solid #38BDF8;
+  box-shadow:0 0 0 9999px rgba(0,0,0,.58);cursor:move;touch-action:none
+}
+.crop-hdl{
+  position:absolute;width:11px;height:11px;border-radius:3px;
+  background:#F2F2F2;border:1.5px solid #0A0A0A;box-shadow:0 1px 4px rgba(0,0,0,.7)
+}
+.crop-hdl.nw{left:-6px;top:-6px;cursor:nwse-resize}
+.crop-hdl.ne{right:-6px;top:-6px;cursor:nesw-resize}
+.crop-hdl.sw{left:-6px;bottom:-6px;cursor:nesw-resize}
+.crop-hdl.se{right:-6px;bottom:-6px;cursor:nwse-resize}
 .ctrl-sl{display:flex;align-items:center;gap:7px;min-width:0}
 .ctrl-sl .s-lbl{
   display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:650;

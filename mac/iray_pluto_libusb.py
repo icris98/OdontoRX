@@ -39,7 +39,8 @@ def _es_error_fatal_usb(err):
 
 class PlutoUsb(Pluto):
     def __init__(self, serial=None):
-        self.buf = b''
+        self.buf = bytearray()
+        self._pos = 0
         self.errores = 0
         limpiar_cache_usb()
         self.f = Ftdi()
@@ -49,7 +50,7 @@ class PlutoUsb(Pluto):
             self.f.reset()
             self.f.set_bitmode(0xff, Ftdi.BitMode.RESET)
             self.f.set_bitmode(0xff, Ftdi.BitMode.SYNCFF)   # FIFO sincrono 245 (modo 0x40)
-            self.f.set_latency_timer(2)
+            self.f.set_latency_timer(1)
             self.f.read_data_set_chunksize(0x10000)
             self.f.write_data_set_chunksize(0x1000)
             self.f.purge_buffers()
@@ -102,7 +103,7 @@ class PlutoUsb(Pluto):
         else:
             raise RuntimeError('demasiados errores USB seguidos')
         if self.raw: self.raw.write(d)
-        self.buf += d
+        if d: self.buf.extend(d)
         return len(d)
 
 if __name__ == '__main__':

@@ -14,13 +14,13 @@ def _lib():
 
 class Pluto:
     def __init__(self, serial=None):
-        self.d = _lib(); self.h = ctypes.c_void_p(); self.buf = b''
+        self.d = _lib(); self.h = ctypes.c_void_p(); self.buf = bytearray(); self._pos = 0
         if serial: r = self.d.FT_OpenEx(serial.encode(), 1, ctypes.byref(self.h))
         else: r = self.d.FT_Open(0, ctypes.byref(self.h))
         if r: raise RuntimeError('FT_Open fallo %d (cierra iRay DR)' % r)
         h = self.h; c = self.d
         for r in (c.FT_ResetDevice(h), c.FT_SetBitMode(h, 0xff, 0x00), c.FT_SetBitMode(h, 0xff, 0x40),
-                  c.FT_SetLatencyTimer(h, 2), c.FT_SetUSBParameters(h, 0x10000, 0x1000), c.FT_SetTimeouts(h, 100, 100)):
+                  c.FT_SetLatencyTimer(h, 1), c.FT_SetUSBParameters(h, 0x10000, 0x1000), c.FT_SetTimeouts(h, 100, 100)):
             if r: raise RuntimeError('config FTDI fallo %d' % r)
         c.FT_Purge(h, 3)
 
@@ -54,23 +54,42 @@ class Pluto:
         self.d.FT_GetQueueStatus(self.h, ctypes.byref(q))
         if q.value == 0: return 0
         m = min(q.value, 1 << 20); b = ctypes.create_string_buffer(m); n = ctypes.c_uint32()
-        self.d.FT_Read(self.h, b, m, ctypes.byref(n)); self.buf += b.raw[:n.value]; return n.value
+        self.d.FT_Read(self.h, b, m, ctypes.byref(n))
+        if n.value: self.buf.extend(b.raw[:n.value])
+        return n.value
 
     def next_item(self, timeout=1.0):
         """Devuelve ('cmd', bytes) | ('img', 0x22|0x23, fila, np.uint16[1200]) | None."""
         t = time.monotonic() + timeout
         while True:
-            self._read(); b = self.buf
-            while len(b) >= 2 and not (b[:2] in (b'\x55\xab', b'\x22\xab', b'\x23\xab')): b = b[1:]
-            self.buf = b
-            if len(b) >= 2 and b[0] == 0x55 and len(b) >= 7:
-                ln = (b[5] << 8) | b[6]; tot = 9 + ln
-                if len(b) >= tot: self.buf = b[tot:]; return ('cmd', b[:tot])
-            elif len(b) >= 2 and b[0] in (0x22, 0x23) and len(b) >= PKT:
-                p = b[:PKT]; self.buf = b[PKT:]
-                return ('img', p[0], struct.unpack('<H', p[8:10])[0] if False else p[4+8-1], np.frombuffer(p[16:2416], '<u2'))
+            buf = self.buf; pos = self._pos; nbuf = len(buf)
+            while nbuf - pos >= 2:
+                b0 = buf[pos]
+                if buf[pos + 1] == 0xab and b0 in (0x55, 0x22, 0x23):
+                    break
+                nxt = buf.find(0xab, pos + 2)
+                if nxt == -1:
+                    pos = nbuf - 1
+                    break
+                pos = nxt - 1
+            if pos > 65536 and pos >= (nbuf >> 1):
+                del buf[:pos]; pos = 0; nbuf = len(buf)
+            self._pos = pos
+            rem = nbuf - pos
+            if rem >= 7 and buf[pos] == 0x55:
+                ln = (buf[pos + 5] << 8) | buf[pos + 6]; tot = 9 + ln
+                if rem >= tot:
+                    pkt = bytes(buf[pos:pos + tot]); self._pos = pos + tot
+                    return ('cmd', pkt)
+            elif rem >= PKT and buf[pos] in (0x22, 0x23):
+                pre = buf[pos]; fila = buf[pos + 11]
+                row = np.frombuffer(buf, '<u2', count=COLS, offset=pos + 16).copy()
+                self._pos = pos + PKT
+                return ('img', pre, fila, row)
+            got = self._read()
+            if got: continue
             if time.monotonic() > t: return None
-            time.sleep(0.002)
+            time.sleep(0.001)
 
     # --- apretón de manos tal como lo hace iRay ---
     def handshake(self):

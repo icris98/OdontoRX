@@ -6,7 +6,7 @@ from datetime import datetime
 from xml.sax.saxutils import escape as xml_esc
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
-from flask import Flask, jsonify, make_response, redirect, request, send_file, send_from_directory, abort
+from flask import Flask, Response, jsonify, make_response, redirect, request, send_file, send_from_directory, abort
 
 FROZEN = getattr(sys, 'frozen', False)
 BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -214,7 +214,7 @@ def ajustes_def(raw=None):
     d = {'filtro': 'normal', 'rot': 0, 'flipH': False, 'flipV': False, 'inv': False,
          'bri': 100, 'con': 100, 'mm_px': escala_global() or PIXEL_PITCH_MM, 'calibrada': False,
          'sin_escala': False,
-         'medidas': [], 'anotaciones': [], 'ia': None}
+         'medidas': [], 'anotaciones': [], 'ia': None, 'crop': None}
     if isinstance(raw, str):
         try: raw = json.loads(raw or '{}')
         except Exception: raw = {}
@@ -242,6 +242,17 @@ def ajustes_def(raw=None):
             d['anotaciones'] = _limpiar_anotaciones(raw.get('anotaciones'))
         if 'ia' in raw:
             d['ia'] = _limpiar_ia(raw.get('ia'))
+        cr = raw.get('crop')
+        if isinstance(cr, dict):
+            try:
+                cx = max(0.0, min(0.95, float(cr.get('x', 0))))
+                cy = max(0.0, min(0.95, float(cr.get('y', 0))))
+                cw = max(0.05, min(1.0 - cx, float(cr.get('w', 1))))
+                ch = max(0.05, min(1.0 - cy, float(cr.get('h', 1))))
+                if cw < 0.995 or ch < 0.995 or cx > 0.005 or cy > 0.005:
+                    d['crop'] = {'x': round(cx, 5), 'y': round(cy, 5), 'w': round(cw, 5), 'h': round(ch, 5)}
+            except Exception:
+                pass
     return d
 
 def estudio_completo(eid):
@@ -323,8 +334,9 @@ def guardar_imagenes(carpeta, expo, oscura):
     mej = c.mejorar(img)[0]
     u8 = (mej * 255).astype('uint8')
     calidad = evaluar_exposicion(u8)
-    Image.fromarray(u8).save(os.path.join(carpeta, 'corregida.png'), compress_level=6)
-    Image.fromarray(u8).resize((150, 206)).save(os.path.join(carpeta, 'thumb.jpg'), quality=80)
+    im_u8 = Image.fromarray(u8)
+    im_u8.save(os.path.join(carpeta, 'corregida.png'), compress_level=1)
+    im_u8.resize((150, 206), Image.Resampling.BILINEAR).save(os.path.join(carpeta, 'thumb.jpg'), quality=80)
     def resto():
         try:
             _guardar_maestro_16bit(carpeta, img)
@@ -530,6 +542,16 @@ def render_toma_export(tid, incluir_medidas=True, incluir_anot=True, incluir_ia=
         im_rgb = _dibujar_anotaciones(im_rgb, aj)
     if incluir_ia and aj.get('ia'):
         im_rgb = _dibujar_ia(im_rgb, aj)
+    cr = aj.get('crop')
+    if isinstance(cr, dict):
+        w, h = im_rgb.size
+        p1 = _tx_pt(cr['x'], cr['y'], aj)
+        p2 = _tx_pt(cr['x'] + cr['w'], cr['y'] + cr['h'], aj)
+        x0 = max(0, min(w - 2, int(round(min(p1[0], p2[0]) * w))))
+        y0 = max(0, min(h - 2, int(round(min(p1[1], p2[1]) * h))))
+        x1 = max(x0 + 2, min(w, int(round(max(p1[0], p2[0]) * w))))
+        y1 = max(y0 + 2, min(h, int(round(max(p1[1], p2[1]) * h))))
+        im_rgb = im_rgb.crop((x0, y0, x1, y1))
     return im_rgb
 
 def _precarga():
@@ -537,6 +559,17 @@ def _precarga():
 
 captura_msg = {'estado': 'detenida', 'texto': '', 'ultima': None, 'preview': None}
 estudio_activo = {'id': None}
+_estado_cv = threading.Condition()
+_estado_ver = [0]
+
+def _notificar_estado():
+    with _estado_cv:
+        _estado_ver[0] += 1
+        _estado_cv.notify_all()
+
+def _set_captura(**kw):
+    captura_msg.update(**kw)
+    _notificar_estado()
 
 def _ultimo_grupo(eid):
     r = q('SELECT grupo FROM tomas WHERE estudio_id=? ORDER BY orden DESC LIMIT 1', eid)
@@ -890,10 +923,10 @@ class Captura(threading.Thread):
                     if not any((r1, r2, r3)):
                         raise RuntimeError('Sensor sin respuesta en handshake, reintentando')
                 fallos_con_mac = 0
-                captura_msg.update(estado='esperando', texto='Listo: dispara cuando estés listo', prog=0)
+                _set_captura(estado='esperando', texto='Listo: dispara cuando estés listo', prog=0)
                 fr = {0x22: np.zeros((ROWS, COLS), '<u2'), 0x23: np.zeros((ROWS, COLS), '<u2')}
                 n = {0x22: 0, 0x23: 0}
-                t_ult = time.monotonic(); t_ini = None; t_fin = {}; prev_ok = False; rapida = None
+                t_ult = time.monotonic(); t_ini = None; t_fin = {}; prev_ok = False; rapida_box = [None]; rapida_ev = None; ult_prog = 0
                 prev_wall = time.time(); prev_mono = time.monotonic(); t_ping = prev_mono
                 while not _parar_sensor.is_set():
                     if _forzar_reconectar.is_set():
@@ -909,8 +942,8 @@ class Captura(threading.Thread):
                     it = p.next_item(0.45)
                     if not it:
                         if (n[0x22] or n[0x23]) and (time.monotonic() - t_ult) > 6:
-                            n = {0x22: 0, 0x23: 0}; t_ini = None; t_fin = {}; prev_ok = False; rapida = None
-                            captura_msg.update(estado='esperando', texto='Toma incompleta descartada, vuelve a disparar', prog=0)
+                            n = {0x22: 0, 0x23: 0}; t_ini = None; t_fin = {}; prev_ok = False; rapida_box = [None]; rapida_ev = None; ult_prog = 0
+                            _set_captura(estado='esperando', texto='Toma incompleta descartada, vuelve a disparar', prog=0)
                         elif not n[0x22] and not n[0x23] and (now_mono - t_ping) > 10.0:
                             t_ping = now_mono
                             if not p.vivo():
@@ -923,20 +956,38 @@ class Captura(threading.Thread):
                     if n[0x22] >= ROWS and not prev_ok:
                         prev_ok = True; ref = _oscura_ref() if RAPIDO else None
                         if ref is not None:
-                            t_r = time.monotonic(); rapida = procesar(fr[0x22].copy(), ref)
-                            print('RAPIDO imagen lista a los %.1fs del primer dato (procesar %.1fs)' % (t_r - t_ini, time.monotonic() - t_r), flush=True)
-                            captura_msg.update(estado='esperando', texto='Imagen lista; terminando de recibir la oscura…', prog=0)
+                            expo_cp = fr[0x22].copy(); t_ini_loc = t_ini
+                            ev = threading.Event(); rapida_ev = ev; box = rapida_box
+                            _set_captura(estado='procesando', texto='Procesando imagen…', prog=1)
+                            def _proc_rapido(ec=expo_cp, rf=ref, ti=t_ini_loc, bx=box, done=ev):
+                                try:
+                                    t_r = time.monotonic()
+                                    bx[0] = procesar(ec, rf)
+                                    print('RAPIDO imagen lista a los %.1fs del primer dato (procesar %.2fs)' % (t_r - ti, time.monotonic() - t_r), flush=True)
+                                    _set_captura(estado='esperando', texto='Imagen lista; terminando de recibir la oscura…', prog=0)
+                                finally:
+                                    done.set()
+                            threading.Thread(target=_proc_rapido, daemon=True).start()
                         else: _lanzar_preview(fr[0x22].copy())
-                    if not rapida: captura_msg.update(estado='recibiendo', texto='Recibiendo imagen…', prog=round((n[0x22] + n[0x23]) / (2 * ROWS), 3))
+                    if not prev_ok:
+                        tot_n = n[0x22] + n[0x23]
+                        if tot_n - ult_prog >= 32 or tot_n == 1:
+                            ult_prog = tot_n
+                            _set_captura(estado='recibiendo', texto='Recibiendo imagen…', prog=round(n[0x22] / ROWS if RAPIDO and _oscura_ref() is not None else tot_n / (2 * ROWS), 3))
                     if n[0x22] >= ROWS and n[0x23] >= ROWS:
-                        if rapida: _comparar_oscura(rapida, fr[0x22].copy(), fr[0x23].copy(), t_fin[0x23] - t_ini); t_p = time.monotonic()
-                        else: captura_msg.update(estado='procesando', texto='Procesando imagen…', prog=1); t_p = time.monotonic(); procesar(fr[0x22].copy(), fr[0x23].copy())
+                        if rapida_ev is not None:
+                            rapida_ev.wait(timeout=5.0)
+                            if rapida_box[0]:
+                                threading.Thread(target=_comparar_oscura, args=(rapida_box[0], fr[0x22].copy(), fr[0x23].copy(), t_fin[0x23] - t_ini), daemon=True).start()
+                            t_p = time.monotonic()
+                        else:
+                            _set_captura(estado='procesando', texto='Procesando imagen…', prog=1); t_p = time.monotonic(); procesar(fr[0x22].copy(), fr[0x23].copy())
                         _darks.append(fr[0x23].copy()); del _darks[:-3]; captura_msg['preview'] = None
-                        print('TIEMPOS recepcion expo %.1fs, oscura %.1fs (desde el primer dato) · procesar %.1fs' % (t_fin.get(0x22, t_p) - t_ini, t_fin.get(0x23, t_p) - t_ini, time.monotonic() - t_p), flush=True)
+                        print('TIEMPOS recepcion expo %.1fs, oscura %.1fs (desde el primer dato) · procesar %.2fs' % (t_fin.get(0x22, t_p) - t_ini, t_fin.get(0x23, t_p) - t_ini, time.monotonic() - t_p), flush=True)
                         # Mantener el enlace abierto listo para la siguiente toma sin cerrar/reabrir innecesariamente
                         fr = {0x22: np.zeros((ROWS, COLS), '<u2'), 0x23: np.zeros((ROWS, COLS), '<u2')}
-                        n = {0x22: 0, 0x23: 0}; t_ini = None; t_fin = {}; prev_ok = False; rapida = None
-                        captura_msg.update(estado='esperando', texto='Listo: dispara cuando estés listo', prog=0)
+                        n = {0x22: 0, 0x23: 0}; t_ini = None; t_fin = {}; prev_ok = False; rapida_box = [None]; rapida_ev = None; ult_prog = 0
+                        _set_captura(estado='esperando', texto='Listo: dispara cuando estés listo', prog=0)
             except Exception as e:
                 captura_msg.update(estado='desconectado', texto='Sensor no disponible (%s)' % str(e)[:60], prog=0)
                 if _mac_ve_sensor() and not FROZEN:
@@ -1063,6 +1114,23 @@ def estado():
     return jsonify(dict(captura_msg, estudio_activo=estudio_activo['id'],
                         n_sin_estudio=len(listar_sin_estudio()), pixel_pitch_mm=escala_global() or PIXEL_PITCH_MM,
                         escala_global=escala_global() is not None, hotfolder_activo=fcfg['hotfolder_activo']))
+
+@app.get('/api/eventos')
+def eventos_sse():
+    def gen():
+        ver = _estado_ver[0]
+        yield f"data: {json.dumps({'v': ver})}\n\n"
+        while True:
+            with _estado_cv:
+                _estado_cv.wait_for(lambda: _estado_ver[0] != ver, timeout=20.0)
+                cur = _estado_ver[0]
+            if cur != ver:
+                ver = cur
+                yield f"data: {json.dumps({'v': ver})}\n\n"
+            else:
+                yield ": ping\n\n"
+    return Response(gen(), mimetype='text/event-stream',
+                    headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 @app.get('/api/fuentes')
 def fuentes_get():
@@ -1984,7 +2052,7 @@ def estudio_pdf(eid):
     return send_file(buf, mimetype='application/pdf', as_attachment=True,
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
-APP_VERSION = '1.4.0'
+APP_VERSION = '1.5.0'
 GITHUB_REPO = 'icris98/OdontoRX'
 # Clave publica ed25519 del autor (base64). Se genera con:  python visor/firma.py generar
 # Mientras este vacia, la app no aplica estilos remotos ni instala nada: solo avisa de la version nueva.
