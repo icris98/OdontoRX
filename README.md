@@ -27,9 +27,9 @@
 - **Sensor USB iRay Pluto, DICOM 2D y carpeta vigilada:** captura directa en Mac y Windows (libusb / FTDI D2XX), lectura de radiografías DICOM periapicales (`.dcm`, `.ima`, `.rvg`) y PNG/JPG/TIFF de 16 bits, o importación automática por carpeta vigilada.
 - **Filtros clínicos de 16 bits:** Normal, Endo, Caries, Perio, Nitidez y Relieve, con lupa y ajuste fino de contraste.
 - **Medidas calibradas en mm:** medición directa de conductos y lesiones.
-- **Asistente de IA opcional:** sin claves incluidas; cada usuario puede agregar su propia clave API de Gemini u OpenRouter (guardada solo en su equipo).
+- **Asistente de IA opcional:** sin claves incluidas; cada usuario puede agregar su propia clave API de Gemini u OpenRouter (guardada solo en su equipo). Al analizar, la radiografía se envía por internet a Google Gemini o a OpenRouter; la app lo avisa y pide aceptación antes del primer uso.
 - **Actualizaciones inteligentes:** aplica parches menores de estilo automáticamente y muestra qué cambia en versiones importantes.
-- **100% privado:** pacientes, radiografías y configuración se guardan únicamente en tu computador.
+- **Datos en tu computador:** pacientes, radiografías y configuración se guardan en tu equipo. La única función que envía radiografías fuera es el asistente de IA, si decides usarlo.
 
 ---
 

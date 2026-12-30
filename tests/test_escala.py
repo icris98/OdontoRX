@@ -81,3 +81,87 @@ def test_medidas_sin_escala_se_dibujan_en_pixeles(app):
 def test_calibrar_toma_importada_gana_sobre_sin_escala(app):
     aj = app.ajustes_def({'sin_escala': True, 'calibrada': True, 'mm_px': 0.04})
     assert aj['mm_px'] == pytest.approx(0.04)
+
+
+def test_panel_adapta_escala_a_resolucion_reducida(app):
+    # Sensor 24x33 mm exportado a 800x1100 px debe medir 0.030 mm/px (no 0.020).
+    app.guardar_panel_escala({'panel_id': 'iray_pluto_0015x', 'factor': 1.0})
+    mx, my, match = app.escala_para_tamano(800, 1100)
+    assert match is True
+    assert mx == pytest.approx(0.030, rel=1e-4)
+    assert my == pytest.approx(0.030, rel=1e-4)
+
+
+def test_tiff_dpi_radiografico_vs_png_pantalla(app):
+    buf_t = io.BytesIO()
+    Image.fromarray(np.zeros((300, 200), dtype=np.uint8)).save(buf_t, 'TIFF', dpi=(1270, 1270))
+    res_t = app.importar_archivo_bytes(buf_t.getvalue(), 'sensor.tif', eid=app.EID)
+    aj_t = _ajustes(app, res_t)
+    assert aj_t['sin_escala'] is False
+    assert aj_t['escala_origen'] == 'dpi'
+    assert aj_t['mm_px'] == pytest.approx(0.020, rel=1e-3)
+
+
+def test_dicom_imager_pixel_spacing_compensa_magnificacion(app):
+    import struct
+    def _elem(g, e, vr, data):
+        b = data.encode('ascii') if isinstance(data, str) else data
+        if isinstance(data, str) and len(b) % 2:
+            b += b' '
+        if vr in (b'OB', b'OW', b'UN'):
+            return struct.pack('<HH2sHI', g, e, vr, 0, len(b)) + b
+        return struct.pack('<HH2sH', g, e, vr, len(b)) + b
+    raw = bytearray(b'\0' * 128 + b'DICM')
+    raw += _elem(0x0002, 0x0010, b'UI', '1.2.840.10008.1.2.1')
+    raw += _elem(0x0018, 0x1110, b'DS', '1000')
+    raw += _elem(0x0018, 0x1111, b'DS', '800')
+    raw += _elem(0x0018, 0x1164, b'DS', '0.040\\0.040')
+    raw += _elem(0x0028, 0x0004, b'CS', 'MONOCHROME2')
+    raw += _elem(0x0028, 0x0010, b'US', struct.pack('<H', 200))
+    raw += _elem(0x0028, 0x0011, b'US', struct.pack('<H', 300))
+    raw += _elem(0x0028, 0x0100, b'US', struct.pack('<H', 16))
+    raw += _elem(0x0028, 0x0103, b'US', struct.pack('<H', 0))
+    raw += _elem(0x7FE0, 0x0010, b'OW', np.zeros((200, 300), dtype='<u2').tobytes())
+    res = app.importar_archivo_bytes(bytes(raw), 'mag.dcm', eid=app.EID)
+    aj = _ajustes(app, res)
+    assert aj['escala_origen'] == 'dicom'
+    assert aj['mm_px'] == pytest.approx(0.032, rel=1e-3)
+
+
+def test_angulo_rotacion_libre_y_etiqueta_desplazada(app):
+    aj = app.ajustes_def({
+        'rot_libre': -6.5,
+        'grid_mm': 5,
+        'calibrada': True,
+        'escala_origen': 'lima',
+        'mm_px': 0.02,
+        'medidas': [
+            {'tipo': 'linea', 'pts': [[0.4, 0.2], [0.4, 0.7]], 'nombre': 'Conducto MV', 'lo': [-0.15, 0.02]},
+            {'tipo': 'angulo', 'pts': [[0.4, 0.2], [0.4, 0.5], [0.7, 0.5]], 'nombre': 'Curvatura M'},
+        ],
+    })
+    assert aj['rot_libre'] == pytest.approx(-6.5)
+    assert aj['grid_mm'] == 5
+    assert aj['medidas'][0]['lo'] == [-0.15, 0.02]
+    ang = app._angulo_grados(aj['medidas'][1]['pts'], 1000, 1000, 0.02, 0.02)
+    assert ang == pytest.approx(90.0, rel=1e-4)
+    im = Image.new('RGB', (600, 800))
+    app._dibujar_medidas(im, aj, (600, 800))
+
+
+def test_escala_por_receptor_psp_en_estudio(app):
+    c = app.app.test_client()
+    hdr = {'X-RX-Token': os.environ.get('RX_TOKEN', '')} if os.environ.get('RX_TOKEN') else {}
+    pid = app.ex("INSERT INTO pacientes(nombre) VALUES('Receptor Test')")
+    r_est = c.post('/api/estudios', json={'paciente_id': pid, 'fecha': '2026-11-14', 'titulo': 'PSP'}, headers=hdr)
+    assert r_est.status_code == 200
+    eid = r_est.get_json()['id']
+    buf = io.BytesIO()
+    Image.fromarray(np.zeros((820, 620), dtype=np.uint8)).save(buf, 'PNG')
+    res = app.importar_archivo_bytes(buf.getvalue(), 'psp.png', eid=eid)
+    r_sc = c.post(f'/api/estudios/{eid}/escala', json={'receptor_id': 'psp_talla_2'}, headers=hdr)
+    assert r_sc.status_code == 200 and r_sc.get_json()['actualizadas'] == 1
+    aj = _ajustes(app, res)
+    assert aj['escala_origen'] == 'receptor'
+    assert aj['mm_px'] == pytest.approx(0.05, rel=1e-3)
+

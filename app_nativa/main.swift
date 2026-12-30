@@ -24,7 +24,7 @@ func puertoLibre(desde inicio: UInt16 = 5055) -> UInt16 {
     return inicio
 }
 
-final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
+final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, NSWindowDelegate {
     var win: NSWindow!
     var web: WKWebView!
     var servidor: Process?
@@ -63,6 +63,8 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         win.backgroundColor = NSColor(calibratedWhite: 0.04, alpha: 1)
         win.title = "OdontoRX"
         win.minSize = NSSize(width: 1024, height: 680)
+        win.delegate = self
+        win.collectionBehavior.insert(.fullScreenPrimary)
         win.contentView = web
         win.center()
         win.makeKeyAndOrderFront(nil)
@@ -184,7 +186,27 @@ final class AppOdontoRX: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         edMenu.addItem(withTitle: "Pegar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edMenu.addItem(withTitle: "Seleccionar todo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edItem.submenu = edMenu
+
+        let verItem = NSMenuItem(); m.addItem(verItem)
+        let verMenu = NSMenu(title: "Ver")
+        let fsItem = verMenu.addItem(withTitle: "Pantalla completa de la app", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        fsItem.keyEquivalentModifierMask = [.command, .control]
+        let rxItem = verMenu.addItem(withTitle: "Ampliar solo radiografía", action: #selector(alternarVistaRx), keyEquivalent: "F")
+        rxItem.keyEquivalentModifierMask = [.command, .shift]
+        verItem.submenu = verMenu
         NSApp.mainMenu = m
+    }
+
+    @objc func alternarVistaRx() {
+        web.evaluateJavaScript("window.__toggleRxFull && window.__toggleRxFull()", completionHandler: nil)
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        web.evaluateJavaScript("window.dispatchEvent(new Event('resize'))", completionHandler: nil)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        web.evaluateJavaScript("window.dispatchEvent(new Event('resize'))", completionHandler: nil)
     }
 
     // Enlaces externos (window.open / target="_blank", ej. «Actualizar ahora») se abren en el navegador del sistema

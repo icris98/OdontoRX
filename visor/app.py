@@ -91,7 +91,7 @@ def leer_ia_cfg():
     if prov not in ('auto', 'gemini', 'openrouter'): prov = 'auto'
     mod = str(d.get('modelo') or 'auto').strip()
     if mod not in GEMINI_MODELOS_OK: mod = 'auto'
-    return {'provider': prov, 'api_key': str(d.get('api_key') or '').strip(), 'modelo': mod}
+    return {'provider': prov, 'api_key': str(d.get('api_key') or '').strip(), 'modelo': mod, 'acepta_envio': d.get('acepta_envio') is True}
 
 def guardar_ia_cfg(d):
     cur = leer_ia_cfg()
@@ -100,7 +100,8 @@ def guardar_ia_cfg(d):
     mod = str(d.get('modelo', cur['modelo']) or 'auto').strip()
     if mod not in GEMINI_MODELOS_OK: mod = 'auto'
     key = cur['api_key'] if 'api_key' not in d else str(d.get('api_key') or '').strip()
-    return _guardar_json(IA_PATH, {'provider': prov, 'api_key': key, 'modelo': mod}, privado=True)
+    acepta = d.get('acepta_envio', cur['acepta_envio']) is True
+    return _guardar_json(IA_PATH, {'provider': prov, 'api_key': key, 'modelo': mod, 'acepta_envio': acepta}, privado=True)
 
 def _resolver_clave_ia():
     """Usa únicamente la clave API personal que cada usuario guarda localmente en ia.json."""
@@ -112,11 +113,133 @@ def _resolver_clave_ia():
         return prov, k, 'local'
     return pref if pref != 'auto' else 'gemini', '', 'ninguna'
 
+PANELES_SENSOR = {
+    'iray_pluto_0015x': {'nombre': 'iRay Pluto 0015X (Talla 1.5)', 'ancho_mm': 24.0, 'alto_mm': 33.0, 'cols_nat': 1200, 'rows_nat': 1650, 'pitch_um': 20.0},
+    'iray_pluto_0001x': {'nombre': 'iRay Pluto 0001X (Talla 1)', 'ancho_mm': 20.0, 'alto_mm': 30.0, 'cols_nat': 1000, 'rows_nat': 1500, 'pitch_um': 20.0},
+    'iray_pluto_0002x': {'nombre': 'iRay Pluto 0002X (Talla 2)', 'ancho_mm': 26.0, 'alto_mm': 36.0, 'cols_nat': 1300, 'rows_nat': 1800, 'pitch_um': 20.0},
+    'woodpecker_h1':    {'nombre': 'Woodpecker / DTE i-Sensor H1 (Talla 1)', 'ancho_mm': 20.0, 'alto_mm': 30.0, 'cols_nat': 1000, 'rows_nat': 1500, 'pitch_um': 20.0},
+    'woodpecker_h15':   {'nombre': 'Woodpecker / DTE i-Sensor H1.5 (Talla 1.5)', 'ancho_mm': 24.0, 'alto_mm': 33.0, 'cols_nat': 1200, 'rows_nat': 1650, 'pitch_um': 20.0},
+    'woodpecker_h2':    {'nombre': 'Woodpecker / DTE i-Sensor H2 (Talla 2)', 'ancho_mm': 26.0, 'alto_mm': 36.0, 'cols_nat': 1300, 'rows_nat': 1800, 'pitch_um': 20.0},
+    'vatech_ez_1':      {'nombre': 'Vatech EzSensor HD (Talla 1)', 'ancho_mm': 20.0, 'alto_mm': 30.0, 'cols_nat': 1350, 'rows_nat': 2026, 'pitch_um': 14.8},
+    'vatech_ez_15':     {'nombre': 'Vatech EzSensor HD (Talla 1.5)', 'ancho_mm': 24.0, 'alto_mm': 33.0, 'cols_nat': 1620, 'rows_nat': 2228, 'pitch_um': 14.8},
+    'vatech_ez_2':      {'nombre': 'Vatech EzSensor HD (Talla 2)', 'ancho_mm': 26.0, 'alto_mm': 36.0, 'cols_nat': 1756, 'rows_nat': 2432, 'pitch_um': 14.8},
+    'carestream_rvg_1': {'nombre': 'Carestream / Kodak RVG 5200/6200 (Talla 1)', 'ancho_mm': 22.2, 'alto_mm': 29.6, 'cols_nat': 1168, 'rows_nat': 1558, 'pitch_um': 19.0},
+    'carestream_rvg_2': {'nombre': 'Carestream / Kodak RVG 5200/6200 (Talla 2)', 'ancho_mm': 26.6, 'alto_mm': 35.5, 'cols_nat': 1400, 'rows_nat': 1868, 'pitch_um': 19.0},
+    'sirona_xios_1':    {'nombre': 'Dentsply Sirona Xios XG / AE (Talla 1)', 'ancho_mm': 20.0, 'alto_mm': 30.0, 'cols_nat': 1333, 'rows_nat': 2000, 'pitch_um': 15.0},
+    'sirona_xios_2':    {'nombre': 'Dentsply Sirona Xios XG / AE (Talla 2)', 'ancho_mm': 25.6, 'alto_mm': 36.0, 'cols_nat': 1707, 'rows_nat': 2400, 'pitch_um': 15.0},
+    'eighteeth_1':      {'nombre': 'Eighteeth NanoPix 1 (Talla 1)', 'ancho_mm': 20.0, 'alto_mm': 30.0, 'cols_nat': 1000, 'rows_nat': 1500, 'pitch_um': 20.0},
+    'eighteeth_2':      {'nombre': 'Eighteeth NanoPix 2 (Talla 2)', 'ancho_mm': 26.0, 'alto_mm': 36.0, 'cols_nat': 1300, 'rows_nat': 1800, 'pitch_um': 20.0},
+    'handy_500':        {'nombre': 'Handy HDR-500 (Talla 1)', 'ancho_mm': 20.0, 'alto_mm': 30.0, 'cols_nat': 1000, 'rows_nat': 1500, 'pitch_um': 20.0},
+    'handy_600':        {'nombre': 'Handy HDR-600 (Talla 2)', 'ancho_mm': 26.0, 'alto_mm': 36.0, 'cols_nat': 1300, 'rows_nat': 1800, 'pitch_um': 20.0},
+    'psp_talla_0':      {'nombre': 'Placa fósforo PSP (Talla 0 · Pediátrica)', 'ancho_mm': 22.0, 'alto_mm': 31.0, 'cols_nat': 880, 'rows_nat': 1240, 'pitch_um': 25.0},
+    'psp_talla_1':      {'nombre': 'Placa fósforo PSP (Talla 1 · Anterior)', 'ancho_mm': 24.0, 'alto_mm': 40.0, 'cols_nat': 960, 'rows_nat': 1600, 'pitch_um': 25.0},
+    'psp_talla_2':      {'nombre': 'Placa fósforo PSP (Talla 2 · Adulto)', 'ancho_mm': 31.0, 'alto_mm': 41.0, 'cols_nat': 1240, 'rows_nat': 1640, 'pitch_um': 25.0},
+    'psp_talla_3':      {'nombre': 'Placa fósforo PSP (Talla 3 · Aleta)', 'ancho_mm': 27.0, 'alto_mm': 54.0, 'cols_nat': 1080, 'rows_nat': 2160, 'pitch_um': 25.0},
+    'personalizado':    {'nombre': 'Otro sensor / personalizado', 'ancho_mm': 24.0, 'alto_mm': 33.0, 'cols_nat': 1200, 'rows_nat': 1650, 'pitch_um': 20.0},
+}
+PANEL_DEF_ID = 'iray_pluto_0015x'
+
+def _normalizar_panel_cfg(raw=None):
+    base_id = PANEL_DEF_ID
+    raw = raw if isinstance(raw, dict) else {}
+    pid = str(raw.get('panel_id') or base_id)
+    if pid not in PANELES_SENSOR:
+        pid = 'personalizado'
+    preset = PANELES_SENSOR[pid]
+    def _f(k, lo, hi, df):
+        try:
+            v = float(raw.get(k))
+            return v if math.isfinite(v) and lo <= v <= hi else df
+        except Exception:
+            return df
+    def _i(k, lo, hi, df):
+        try:
+            v = int(round(float(raw.get(k))))
+            return v if lo <= v <= hi else df
+        except Exception:
+            return df
+    ancho_mm = _f('ancho_mm', 5.0, 200.0, preset['ancho_mm'])
+    alto_mm = _f('alto_mm', 5.0, 200.0, preset['alto_mm'])
+    pitch_um = _f('pitch_um', 4.0, 200.0, preset['pitch_um'])
+    cols_nat = _i('cols_nat', 100, 12000, int(round(ancho_mm * 1000.0 / pitch_um)))
+    rows_nat = _i('rows_nat', 100, 12000, int(round(alto_mm * 1000.0 / pitch_um)))
+    pitch_mm = pitch_um / 1000.0
+    factor = _f('factor', 0.4, 2.5, 1.0)
+    # Compatibilidad con escala.json antiguo que solo guardaba {"mm_px": ...}
+    if 'factor' not in raw and 'pitch_um' not in raw and 'panel_id' not in raw:
+        legacy = _f('mm_px', 0.002, 0.5, None)
+        if legacy is not None:
+            factor = max(0.4, min(2.5, legacy / pitch_mm))
+    mm_px = pitch_mm * factor
+    if not (0.002 <= mm_px <= 0.5):
+        factor = 1.0
+        mm_px = pitch_mm
+    return {
+        'panel_id': pid,
+        'nombre': str(raw.get('nombre') or preset['nombre']).strip()[:80] or preset['nombre'],
+        'ancho_mm': round(ancho_mm, 2),
+        'alto_mm': round(alto_mm, 2),
+        'cols_nat': cols_nat,
+        'rows_nat': rows_nat,
+        'pitch_um': round(pitch_um, 2),
+        'factor': round(factor, 5),
+        'mm_px': round(mm_px, 6),
+        'aplicar_hotfolder': bool(raw.get('aplicar_hotfolder', False)),
+        'guardado': bool(raw.get('guardado', False)),
+    }
+
+def leer_panel_escala():
+    try:
+        if os.path.exists(ESC_PATH):
+            raw = json.load(open(ESC_PATH, encoding='utf-8'))
+            if isinstance(raw, dict):
+                raw = dict(raw)
+                raw['guardado'] = True
+                return _normalizar_panel_cfg(raw)
+    except Exception:
+        pass
+    return _normalizar_panel_cfg({'panel_id': PANEL_DEF_ID, 'guardado': False})
+
+def guardar_panel_escala(data):
+    cfg = _normalizar_panel_cfg(data)
+    cfg['guardado'] = True
+    _guardar_json(ESC_PATH, cfg)
+    return cfg
+
 def escala_global():
     try:
-        v = float(json.load(open(ESC_PATH, encoding='utf-8')).get('mm_px'))
+        if not os.path.exists(ESC_PATH):
+            return None
+        cfg = leer_panel_escala()
+        v = float(cfg.get('mm_px'))
         return v if 0.002 <= v <= 0.5 else None
-    except Exception: return None
+    except Exception:
+        return None
+
+def escala_para_tamano(w, h, panel=None):
+    """Calcula (mm_px_x, mm_px_y, coincide_panel) adaptando el area activa del panel a la resolucion real."""
+    p = panel or leer_panel_escala()
+    base = float(p.get('mm_px') or PIXEL_PITCH_MM)
+    try:
+        w, h = float(w), float(h)
+        if w <= 0 or h <= 0:
+            return base, base, False
+        aw, ah = float(p['ancho_mm']), float(p['alto_mm'])
+        fac = float(p.get('factor', 1.0))
+        r_img = min(w, h) / max(w, h)
+        r_pan = min(aw, ah) / max(aw, ah)
+        if r_pan > 0 and abs(r_img - r_pan) / r_pan <= 0.055:
+            short_mm = min(aw, ah) * fac
+            long_mm = max(aw, ah) * fac
+            if w <= h:
+                mx, my = short_mm / w, long_mm / h
+            else:
+                mx, my = long_mm / w, short_mm / h
+            if 0.002 <= mx <= 0.5 and 0.002 <= my <= 0.5:
+                return mx, my, True
+    except Exception:
+        pass
+    return base, base, False
 
 # ---------------- base de datos ----------------
 _lock = threading.RLock()
@@ -211,32 +334,80 @@ def _limpiar_ia(raw):
     }
 
 def ajustes_def(raw=None):
-    d = {'filtro': 'normal', 'rot': 0, 'flipH': False, 'flipV': False, 'inv': False,
-         'bri': 100, 'con': 100, 'mm_px': escala_global() or PIXEL_PITCH_MM, 'calibrada': False,
-         'sin_escala': False,
+    base_mm = escala_global() or PIXEL_PITCH_MM
+    d = {'filtro': 'normal', 'rot': 0, 'rot_libre': 0.0, 'grid_mm': 0,
+         'flipH': False, 'flipV': False, 'inv': False,
+         'bri': 100, 'con': 100, 'mm_px': base_mm, 'mm_px_x': base_mm, 'mm_px_y': base_mm,
+         'calibrada': False, 'sin_escala': False, 'panel_id': '', 'escala_origen': '',
+         'cal_pts': None, 'cal_mm': None,
          'medidas': [], 'anotaciones': [], 'ia': None, 'crop': None}
     if isinstance(raw, str):
         try: raw = json.loads(raw or '{}')
         except Exception: raw = {}
     if isinstance(raw, dict):
         if raw.get('filtro') in FILTROS_OK: d['filtro'] = raw['filtro']
-        if isinstance(raw.get('rot'), (int, float)): d['rot'] = int(raw['rot']) % 360
+        if isinstance(raw.get('rot'), (int, float)): d['rot'] = int(round(float(raw['rot']) / 90.0) * 90) % 360
+        if isinstance(raw.get('rot_libre'), (int, float)) and math.isfinite(float(raw['rot_libre'])):
+            d['rot_libre'] = round(max(-45.0, min(45.0, float(raw['rot_libre']))), 2)
+        if raw.get('grid_mm') in (0, 1, 5):
+            d['grid_mm'] = int(raw['grid_mm'])
         for k in ('flipH', 'flipV', 'inv', 'calibrada', 'sin_escala'):
             if k in raw: d[k] = bool(raw[k])
         if isinstance(raw.get('bri'), (int, float)): d['bri'] = max(30, min(220, int(raw['bri'])))
         if isinstance(raw.get('con'), (int, float)): d['con'] = max(30, min(260, int(raw['con'])))
-        if d['calibrada'] and isinstance(raw.get('mm_px'), (int, float)) and 0.002 <= float(raw['mm_px']) <= 0.5:
+        orig = str(raw.get('escala_origen') or '').strip()[:32]
+        if orig in ('panel', 'lima', 'dicom', 'dpi', 'manual', 'receptor'):
+            d['escala_origen'] = orig
+        pid = str(raw.get('panel_id') or '').strip()[:40]
+        if pid:
+            d['panel_id'] = pid
+        usar_propia = d['calibrada'] or (d['escala_origen'] in ('panel', 'dicom', 'dpi', 'lima', 'manual', 'receptor') and not d['sin_escala'])
+        if usar_propia and isinstance(raw.get('mm_px'), (int, float)) and 0.002 <= float(raw['mm_px']) <= 0.5:
             d['mm_px'] = float(raw['mm_px'])
+            d['mm_px_x'] = d['mm_px']
+            d['mm_px_y'] = d['mm_px']
+            if isinstance(raw.get('mm_px_x'), (int, float)) and 0.002 <= float(raw['mm_px_x']) <= 0.5:
+                d['mm_px_x'] = float(raw['mm_px_x'])
+            if isinstance(raw.get('mm_px_y'), (int, float)) and 0.002 <= float(raw['mm_px_y']) <= 0.5:
+                d['mm_px_y'] = float(raw['mm_px_y'])
+        cpts = raw.get('cal_pts')
+        if isinstance(cpts, list) and len(cpts) == 2:
+            try:
+                cp_ok = [[round(max(0.0, min(1.0, float(p[0]))), 5), round(max(0.0, min(1.0, float(p[1]))), 5)] for p in cpts]
+                d['cal_pts'] = cp_ok
+            except Exception:
+                pass
+        if isinstance(raw.get('cal_mm'), (int, float)) and 0.2 <= float(raw['cal_mm']) <= 250.0:
+            d['cal_mm'] = round(float(raw['cal_mm']), 2)
         if isinstance(raw.get('medidas'), list):
             limpias = []
             for m in raw['medidas'][:60]:
                 if not isinstance(m, dict): continue
                 tipo = m.get('tipo', 'linea')
-                if tipo not in ('linea', 'poli'): continue
+                if tipo not in ('linea', 'poli', 'angulo'): continue
                 pts = m.get('pts')
-                if not isinstance(pts, list) or len(pts) < 2: continue
-                ok = [[float(p[0]), float(p[1])] for p in pts if isinstance(p, (list, tuple)) and len(p) == 2]
-                if len(ok) >= 2: limpias.append({'tipo': tipo, 'pts': ok})
+                min_pts = 3 if tipo == 'angulo' else 2
+                if not isinstance(pts, list) or len(pts) < min_pts: continue
+                try:
+                    ok = [[max(0.0, min(1.0, float(p[0]))), max(0.0, min(1.0, float(p[1])))]
+                          for p in pts if isinstance(p, (list, tuple)) and len(p) == 2]
+                except Exception:
+                    continue
+                if len(ok) < min_pts: continue
+                if tipo == 'angulo': ok = ok[:3]
+                item = {'tipo': tipo, 'pts': ok}
+                nom = str(m.get('nombre') or '').strip()[:48]
+                if nom: item['nombre'] = nom
+                lo = m.get('lo')
+                if isinstance(lo, (list, tuple)) and len(lo) == 2:
+                    try:
+                        lox = round(max(-0.85, min(0.85, float(lo[0]))), 4)
+                        loy = round(max(-0.85, min(0.85, float(lo[1]))), 4)
+                        if abs(lox) >= 0.001 or abs(loy) >= 0.001:
+                            item['lo'] = [lox, loy]
+                    except Exception:
+                        pass
+                limpias.append(item)
             d['medidas'] = limpias
         if 'anotaciones' in raw:
             d['anotaciones'] = _limpiar_anotaciones(raw.get('anotaciones'))
@@ -345,6 +516,16 @@ def guardar_imagenes(carpeta, expo, oscura):
     threading.Thread(target=resto, daemon=True).start()
     return calidad
 
+def _como_sensor(img16, ruta_base):
+    # El filtro espera lectura de sensor (más valor = más oscuro). En las importadas el maestro ya viene
+    # como radiografía (se parece a la imagen base en vez de ser su negativo) y hay que darle la vuelta.
+    if not os.path.exists(ruta_base): return img16
+    base = np.asarray(Image.open(ruta_base).convert('L'), dtype=np.float32)
+    if base.shape != img16.shape: return img16
+    a, b = img16[::8, ::8].ravel(), base[::8, ::8].ravel()
+    if a.std() == 0 or b.std() == 0 or np.corrcoef(a, b)[0, 1] <= 0: return img16
+    return (65535.0 * np.exp(-2.0 * img16 / 65535.0)).astype(np.float32)
+
 _filt_lock = threading.Lock()
 def ruta_imagen_filtro(carpeta, filtro='normal'):
     if filtro not in FILTROS_OK or filtro == 'normal':
@@ -357,6 +538,7 @@ def ruta_imagen_filtro(carpeta, filtro='normal'):
         if os.path.exists(f_m16):
             c = _c()
             img16 = np.asarray(Image.open(f_m16), dtype=np.float32)
+            img16 = _como_sensor(img16, os.path.join(carpeta, 'corregida.png'))
             u8 = c.a_png8(img16, modo=filtro)
             Image.fromarray(u8).save(dest, compress_level=6)
             return dest
@@ -399,6 +581,30 @@ def _inv_tx_pt(x, y, aj):
     if aj.get('flipH'): x = 1.0 - x
     return (max(0.0, min(1.0, x)), max(0.0, min(1.0, y)))
 
+def _guardar_resultado_ia(tid, creado, parsed):
+    # el análisis tarda: se relee la toma para no pisar medidas o anotaciones hechas mientras tanto
+    with _lock:
+        cur = q('SELECT ajustes, creado FROM tomas WHERE id=?', tid)
+        if not cur or cur[0].get('creado') != creado:
+            raise ValueError('La toma cambió mientras se analizaba; vuelve a pedir el análisis')
+        aj = ajustes_def(cur[0].get('ajustes'))
+        aj['ia'] = parsed
+        aj = ajustes_def(aj)
+        ex('UPDATE tomas SET ajustes=? WHERE id=?', json.dumps(aj), tid)
+    return aj
+
+def _ia_a_original(h, aj):
+    # la IA ve la imagen girada y recortada: primero se deshace el recorte y luego el giro
+    x, y = float(h['x']), float(h['y'])
+    cr = aj.get('crop')
+    if isinstance(cr, dict):
+        p1 = _tx_pt(cr['x'], cr['y'], aj); p2 = _tx_pt(cr['x'] + cr['w'], cr['y'] + cr['h'], aj)
+        an, al = abs(p2[0] - p1[0]), abs(p2[1] - p1[1])
+        x, y = min(p1[0], p2[0]) + x * an, min(p1[1], p2[1]) + y * al
+        if 'r' in h: h['r'] = round(float(h['r']) * min(an, al), 4)
+    ix, iy = _inv_tx_pt(x, y, aj)
+    h['x'], h['y'] = round(ix, 4), round(iy, 4)
+
 def _hex_rgb(h, defecto=(56, 189, 248)):
     try:
         h = h.lstrip('#')
@@ -434,30 +640,110 @@ def _pill_txt(draw, x, y, txt, w, h, font, bg=(10, 14, 22), fg=(224, 242, 254), 
     draw.rounded_rectangle([tx - 7, ty - 5, tx + tw + 7, ty + th + 5], radius=6, fill=bg, outline=border, width=2 if border else 0)
     draw.text((tx, ty), txt, fill=fg, font=font)
 
+def _tx_px(x, y, aj, w, h):
+    nx, ny = _tx_pt(x, y, aj)
+    px, py = nx * w, ny * h
+    rl = float(aj.get('rot_libre') or 0.0)
+    if abs(rl) >= 0.05:
+        ang = math.radians(rl)
+        cx, cy = w / 2.0, h / 2.0
+        dx, dy = px - cx, py - cy
+        ca, sa = math.cos(ang), math.sin(ang)
+        px, py = cx + dx * ca - dy * sa, cy + dx * sa + dy * ca
+    return (px, py)
+
+def _angulo_grados(pts_raw, w0, h0, mm_x, mm_y):
+    ax, ay = (pts_raw[0][0] - pts_raw[1][0]) * w0 * mm_x, (pts_raw[0][1] - pts_raw[1][1]) * h0 * mm_y
+    bx, by = (pts_raw[2][0] - pts_raw[1][0]) * w0 * mm_x, (pts_raw[2][1] - pts_raw[1][1]) * h0 * mm_y
+    na, nb = math.hypot(ax, ay), math.hypot(bx, by)
+    if na < 1e-6 or nb < 1e-6: return 0.0
+    c = max(-1.0, min(1.0, (ax * bx + ay * by) / (na * nb)))
+    return math.degrees(math.acos(c))
+
+def _resumen_medidas_toma(aj, orig_size):
+    meds = (aj or {}).get('medidas') or []
+    if not meds: return []
+    w0, h0 = orig_size
+    sin_escala = bool(aj.get('sin_escala')) and not aj.get('calibrada')
+    if not sin_escala and not aj.get('calibrada') and aj.get('escala_origen') not in ('panel', 'receptor', 'dicom', 'dpi', 'lima', 'manual'):
+        mm_x, mm_y, _ = escala_para_tamano(w0, h0)
+    else:
+        mm_x = float(aj.get('mm_px_x') or aj.get('mm_px') or PIXEL_PITCH_MM)
+        mm_y = float(aj.get('mm_px_y') or aj.get('mm_px') or PIXEL_PITCH_MM)
+    out = []
+    for idx, m in enumerate(meds, 1):
+        pts_raw = m['pts']
+        nom = (m.get('nombre') or '').strip()
+        if m.get('tipo') == 'angulo' and len(pts_raw) >= 3:
+            ang = _angulo_grados(pts_raw, w0, h0, mm_x or 1.0, mm_y or 1.0)
+            val = f"{ang:.1f}°".replace('.', ',')
+            out.append(f"{nom or f'Ángulo {idx}'}: {val}")
+        else:
+            dist_px = sum(math.hypot((pts_raw[i+1][0] - pts_raw[i][0]) * w0, (pts_raw[i+1][1] - pts_raw[i][1]) * h0)
+                          for i in range(len(pts_raw) - 1))
+            dist_mm = sum(math.hypot((pts_raw[i+1][0] - pts_raw[i][0]) * w0 * mm_x, (pts_raw[i+1][1] - pts_raw[i][1]) * h0 * mm_y)
+                          for i in range(len(pts_raw) - 1))
+            val = f"{dist_px:.0f} px" if sin_escala else f"{dist_mm:.1f} mm".replace('.', ',')
+            def_nom = 'Conducto' if m.get('tipo') == 'poli' else f'Medida {idx}'
+            out.append(f"{nom or def_nom}: {val}")
+    return out
+
 def _dibujar_medidas(im_rgb, aj, orig_size):
     meds = aj.get('medidas') or []
     if not meds: return im_rgb
     w, h = im_rgb.size
     w0, h0 = orig_size
-    mm_px = aj.get('mm_px', PIXEL_PITCH_MM)
-    # Imagen importada sin escala conocida y sin calibrar: mostrar pixeles, no mm inventados.
     sin_escala = bool(aj.get('sin_escala')) and not aj.get('calibrada')
+    if not sin_escala and not aj.get('calibrada') and aj.get('escala_origen') not in ('panel', 'receptor', 'dicom', 'dpi', 'lima', 'manual'):
+        mm_x, mm_y, _ = escala_para_tamano(w0, h0)
+    else:
+        mm_x = float(aj.get('mm_px_x') or aj.get('mm_px') or PIXEL_PITCH_MM)
+        mm_y = float(aj.get('mm_px_y') or aj.get('mm_px') or PIXEL_PITCH_MM)
     draw = ImageDraw.Draw(im_rgb)
-    lw = max(2, int(round(min(w, h) / 360)))
-    r = max(4, lw * 2)
-    font = _fuente_pil(min(w, h) / 38)
+    lw = max(2, int(round(min(w, h) / 380)))
+    r = max(4, int(round(lw * 1.9)))
+    font = _fuente_pil(min(w, h) / 40)
     for m in meds:
         pts_raw = m['pts']
-        dist_px = sum(math.hypot((pts_raw[i+1][0] - pts_raw[i][0]) * w0, (pts_raw[i+1][1] - pts_raw[i][1]) * h0)
-                      for i in range(len(pts_raw) - 1))
-        pts = [(_tx_pt(p[0], p[1], aj)[0] * w, _tx_pt(p[0], p[1], aj)[1] * h) for p in pts_raw]
-        for i in range(len(pts) - 1):
-            draw.line([pts[i], pts[i + 1]], fill=(56, 189, 248), width=lw)
-        for x, y in pts:
-            draw.ellipse([x - r, y - r, x + r, y + r], fill=(56, 189, 248), outline=(10, 16, 26), width=1)
-        txt = f'{dist_px:.0f} px (sin escala)' if sin_escala else f'{dist_px * mm_px:.1f} mm'
-        mid = pts[len(pts) // 2] if len(pts) > 2 else ((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
-        _pill_txt(draw, mid[0], mid[1] - max(18, lw * 6), txt, w, h, font, bg=(10, 14, 22), fg=(186, 230, 253), border=(56, 189, 248))
+        tipo = m.get('tipo', 'linea')
+        nom = (m.get('nombre') or '').strip()
+        lo = m.get('lo') if isinstance(m.get('lo'), (list, tuple)) and len(m.get('lo')) == 2 else None
+        pts = [_tx_px(p[0], p[1], aj, w, h) for p in pts_raw]
+        if tipo == 'angulo' and len(pts) >= 3:
+            col = (251, 191, 36)
+            fg = (254, 243, 199)
+            bg = (22, 17, 8)
+            draw.line([pts[0], pts[1]], fill=col, width=lw)
+            draw.line([pts[1], pts[2]], fill=col, width=lw)
+            for x, y in pts[:3]:
+                draw.ellipse([x - r, y - r, x + r, y + r], fill=col, outline=(10, 16, 26), width=1)
+            ang = _angulo_grados(pts_raw, w0, h0, mm_x or 1.0, mm_y or 1.0)
+            val_txt = f"∠ {ang:.1f}°".replace('.', ',')
+            txt = f"{nom} · {val_txt}" if nom else val_txt
+            anc = pts[1]
+        else:
+            col = (56, 189, 248)
+            fg = (224, 242, 254)
+            bg = (10, 14, 22)
+            dist_px = sum(math.hypot((pts_raw[i+1][0] - pts_raw[i][0]) * w0, (pts_raw[i+1][1] - pts_raw[i][1]) * h0)
+                          for i in range(len(pts_raw) - 1))
+            dist_mm = sum(math.hypot((pts_raw[i+1][0] - pts_raw[i][0]) * w0 * mm_x, (pts_raw[i+1][1] - pts_raw[i][1]) * h0 * mm_y)
+                          for i in range(len(pts_raw) - 1))
+            for i in range(len(pts) - 1):
+                draw.line([pts[i], pts[i + 1]], fill=col, width=lw)
+            for x, y in pts:
+                draw.ellipse([x - r, y - r, x + r, y + r], fill=col, outline=(10, 16, 26), width=1)
+            val_txt = f'{dist_px:.0f} px' if sin_escala else f'{dist_mm:.1f} mm'.replace('.', ',')
+            txt = f"{nom} · {val_txt}" if nom else val_txt
+            anc = pts[len(pts) // 2] if len(pts) > 2 else ((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
+        if lo:
+            lx, ly = _tx_px(max(0.02, min(0.98, (pts_raw[1][0] if tipo == 'angulo' else (pts_raw[len(pts_raw)//2][0] if len(pts_raw) > 2 else (pts_raw[0][0]+pts_raw[1][0])/2)) + lo[0])),
+                            max(0.02, min(0.98, (pts_raw[1][1] if tipo == 'angulo' else (pts_raw[len(pts_raw)//2][1] if len(pts_raw) > 2 else (pts_raw[0][1]+pts_raw[1][1])/2)) + lo[1])), aj, w, h)
+            if math.hypot(lx - anc[0], ly - anc[1]) > max(16, lw * 5):
+                draw.line([anc, (lx, ly)], fill=col, width=max(1, lw - 1))
+            _pill_txt(draw, lx, ly, txt, w, h, font, bg=bg, fg=fg, border=col)
+        else:
+            _pill_txt(draw, anc[0], anc[1] - max(18, lw * 6), txt, w, h, font, bg=bg, fg=fg, border=col)
     return im_rgb
 
 def _dibujar_anotaciones(im_rgb, aj):
@@ -471,9 +757,8 @@ def _dibujar_anotaciones(im_rgb, aj):
         col = _hex_rgb(a.get('color', '#38BDF8'))
         tipo = a.get('tipo')
         if tipo == 'flecha':
-            p0n = _tx_pt(a['pts'][0][0], a['pts'][0][1], aj)
-            p1n = _tx_pt(a['pts'][1][0], a['pts'][1][1], aj)
-            p0, p1 = (p0n[0] * w, p0n[1] * h), (p1n[0] * w, p1n[1] * h)
+            p0 = _tx_px(a['pts'][0][0], a['pts'][0][1], aj, w, h)
+            p1 = _tx_px(a['pts'][1][0], a['pts'][1][1], aj, w, h)
             draw.line([p0, p1], fill=col, width=lw)
             ang = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
             hl = max(14, lw * 4.5)
@@ -483,15 +768,14 @@ def _dibujar_anotaciones(im_rgb, aj):
             if a.get('texto'):
                 _pill_txt(draw, p0[0], p0[1] - max(18, lw * 5), a['texto'], w, h, font, bg=(11, 19, 32), fg=(224, 242, 254), border=col)
         elif tipo == 'circulo':
-            cn = _tx_pt(a['cx'], a['cy'], aj)
-            cx, cy = cn[0] * w, cn[1] * h
+            cx, cy = _tx_px(a['cx'], a['cy'], aj, w, h)
             rad = a['r'] * min(w, h)
             draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=col, width=lw)
             if a.get('texto'):
                 _pill_txt(draw, cx, cy - rad - max(16, lw * 4), a['texto'], w, h, font, bg=(11, 19, 32), fg=(224, 242, 254), border=col)
         elif tipo == 'texto':
-            pn = _tx_pt(a['x'], a['y'], aj)
-            _pill_txt(draw, pn[0] * w, pn[1] * h, a.get('texto', ''), w, h, font, bg=(11, 19, 32), fg=(224, 242, 254), border=col)
+            px, py = _tx_px(a['x'], a['y'], aj, w, h)
+            _pill_txt(draw, px, py, a.get('texto', ''), w, h, font, bg=(11, 19, 32), fg=(224, 242, 254), border=col)
     return im_rgb
 
 def _color_ia(tipo):
@@ -508,8 +792,7 @@ def _dibujar_ia(im_rgb, aj):
     font = _fuente_pil(min(w, h) / 40)
     for hz in ia['hallazgos']:
         col, fg, bg = _color_ia(hz.get('tipo', 'otro'))
-        cn = _tx_pt(hz['x'], hz['y'], aj)
-        cx, cy = cn[0] * w, cn[1] * h
+        cx, cy = _tx_px(hz['x'], hz['y'], aj, w, h)
         rad = hz.get('r', 0.08) * min(w, h)
         draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=col, width=lw)
         draw.ellipse([cx - rad + lw + 2, cy - rad + lw + 2, cx + rad - lw - 2, cy + rad - lw - 2], outline=(10, 10, 14), width=1)
@@ -536,6 +819,9 @@ def render_toma_export(tid, incluir_medidas=True, incluir_anot=True, incluir_ia=
     if rot == 90: im_rgb = im_rgb.transpose(Image.Transpose.ROTATE_270)
     elif rot == 180: im_rgb = im_rgb.transpose(Image.Transpose.ROTATE_180)
     elif rot == 270: im_rgb = im_rgb.transpose(Image.Transpose.ROTATE_90)
+    rl = float(aj.get('rot_libre') or 0.0)
+    if abs(rl) >= 0.05:
+        im_rgb = im_rgb.rotate(-rl, resample=Image.Resampling.BICUBIC, expand=False, fillcolor=(0, 0, 0))
     if incluir_medidas and aj['medidas']:
         im_rgb = _dibujar_medidas(im_rgb, aj, orig_size)
     if incluir_anot and aj['anotaciones']:
@@ -575,21 +861,99 @@ def _ultimo_grupo(eid):
     r = q('SELECT grupo FROM tomas WHERE estudio_id=? ORDER BY orden DESC LIMIT 1', eid)
     return r[0]['grupo'] if r else 'G1'
 
+def _ajustes_captura_panel(w, h):
+    # La captura por USB sale siempre del sensor Pluto: elegir otro panel (para archivos importados) no cambia sus mm.
+    p = leer_panel_escala()
+    if (p['cols_nat'], p['rows_nat']) != (w, h):
+        p = _normalizar_panel_cfg({'panel_id': PANEL_DEF_ID})
+    mx, my, _ = escala_para_tamano(w, h, p)
+    return ajustes_def({
+        'mm_px': (mx + my) / 2.0,
+        'mm_px_x': mx,
+        'mm_px_y': my,
+        'calibrada': False,
+        'sin_escala': False,
+        'panel_id': p['panel_id'],
+        'escala_origen': 'panel',
+    })
+
 def procesar(expo, oscura):
     t0 = time.time(); eid = estudio_activo['id']
+    h_cap, w_cap = expo.shape[:2] if hasattr(expo, 'shape') and len(expo.shape) >= 2 else (ROWS, COLS)
+    aj_cap = _ajustes_captura_panel(w_cap, h_cap)
     if eid is None or not q('SELECT 1 FROM estudios WHERE id=?', eid):
         nom = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:19]
         carpeta = os.path.join(DATOS, 'sin_estudio', nom)
         cal = guardar_imagenes(carpeta, expo, oscura)
+        _guardar_json(os.path.join(carpeta, 'meta_escala.json'), aj_cap)
         captura_msg['ultima'] = {'sin_estudio': True, 'carpeta': nom, 'ts': time.time(), 'calidad': cal}
         return carpeta
     with _lock:
         pend = q("SELECT id FROM tomas WHERE estudio_id=? AND estado='pendiente' ORDER BY orden LIMIT 1", eid)
         tid = pend[0]['id'] if pend else nueva_toma(eid, _ultimo_grupo(eid))
         carpeta = dir_toma(tid); cal = guardar_imagenes(carpeta, expo, oscura)
-        ex("UPDATE tomas SET estado='lista', creado=? WHERE id=?", datetime.now().isoformat(timespec='seconds'), tid)
+        ex("UPDATE tomas SET estado='lista', creado=?, ajustes=? WHERE id=?",
+           datetime.now().isoformat(timespec='seconds'), json.dumps(aj_cap), tid)
     captura_msg['ultima'] = {'toma_id': tid, 'estudio_id': eid, 'ts': time.time(), 'seg_proceso': round(time.time() - t0, 2), 'calidad': cal}
     return carpeta
+
+def procesar_avisando(expo, oscura):
+    # un fallo al guardar (disco lleno, permisos) tiene que verse en pantalla, no morir en silencio
+    try:
+        r = procesar(expo, oscura); captura_msg['fallo'] = None; return r
+    except Exception as e:
+        print('NO SE GUARDÓ la radiografía:', e, flush=True)
+        captura_msg['fallo'] = {'ts': time.time(), 'texto': 'La radiografía NO se guardó (%s). Revisa el espacio en disco antes de volver a disparar.' % str(e)[:80]}
+        return None
+
+def _parse_ds_nums(raw_bytes_or_val):
+    if raw_bytes_or_val is None:
+        return []
+    if isinstance(raw_bytes_or_val, (bytes, bytearray)):
+        txt = raw_bytes_or_val.decode('latin1', 'ignore').strip('\x00 ')
+        parts = txt.split('\\')
+    elif isinstance(raw_bytes_or_val, (list, tuple)):
+        parts = [str(x) for x in raw_bytes_or_val]
+    else:
+        parts = str(raw_bytes_or_val).split('\\')
+    out = []
+    for p in parts:
+        p = p.strip().replace(',', '.')
+        if not p:
+            continue
+        try:
+            v = float(p)
+            if math.isfinite(v):
+                out.append(v)
+        except Exception:
+            pass
+    return out
+
+def _compensar_magnificacion_dicom(mm_x, mm_y, mag=None, sid=None, sod=None):
+    factor = None
+    if mag is not None and 1.01 <= mag <= 2.5:
+        factor = mag
+    elif sid is not None and sod is not None and sod > 0:
+        r = sid / sod
+        if 1.01 <= r <= 2.5:
+            factor = r
+    if factor:
+        return mm_x / factor, mm_y / factor
+    return mm_x, mm_y
+
+def _escala_dpi_pil(im):
+    """Extrae escala fisica (mm_x, mm_y) de DPI/TIFF solo si corresponde a resolucion radiografica real (>=400 DPI)."""
+    try:
+        dpi = im.info.get('dpi')
+        if isinstance(dpi, (list, tuple)) and len(dpi) >= 2:
+            dx, dy = float(dpi[0]), float(dpi[1])
+            if dx >= 400.0 and dy >= 400.0:
+                mx, my = 25.4 / dx, 25.4 / dy
+                if 0.004 <= mx <= 0.065 and 0.004 <= my <= 0.065:
+                    return (mx, my)
+    except Exception:
+        pass
+    return None
 
 def _decodificar_dicom_2d_fallback(raw):
     """Lector DICOM 2D sin comprimir (Explicit/Implicit VR Little-Endian) sin dependencias externas."""
@@ -648,21 +1012,30 @@ def _decodificar_dicom_2d_fallback(raw):
     arr = np.frombuffer(px_bytes[:cnt * (2 if bits > 8 else 1)], dtype=dt).reshape(rows, cols).astype(np.float32)
     if photo == 'MONOCHROME1':
         arr = float(arr.max()) - arr
-    mm_px = None
-    for t_ps in ((0x0028, 0x0030), (0x0018, 0x1164)):
+    mm_xy = None
+    mag = (_parse_ds_nums(tags_map.get((0x0018, 0x1114))) or [None])[0]
+    sid = (_parse_ds_nums(tags_map.get((0x0018, 0x1110))) or [None])[0]
+    sod = (_parse_ds_nums(tags_map.get((0x0018, 0x1111))) or [None])[0]
+    for t_ps, es_detector in (
+        ((0x0028, 0x0030), False),
+        ((0x0018, 0x2010), False),
+        ((0x0018, 0x1164), True),
+    ):
         if t_ps in tags_map:
-            partes = tags_map[t_ps].decode('latin1', 'ignore').strip('\x00 ').split('\\')
-            try:
-                v = float(partes[0])
-                if 0.002 <= v <= 0.5:
-                    mm_px = v
+            nums = _parse_ds_nums(tags_map[t_ps])
+            if nums:
+                # DICOM ordena [row_spacing (Y), col_spacing (X)]
+                my = nums[0]
+                mx = nums[1] if len(nums) >= 2 else nums[0]
+                if es_detector:
+                    mx, my = _compensar_magnificacion_dicom(mx, my, mag, sid, sod)
+                if 0.002 <= mx <= 0.5 and 0.002 <= my <= 0.5:
+                    mm_xy = (mx, my)
                     break
-            except Exception:
-                pass
-    return arr, mm_px
+    return arr, mm_xy
 
 def _leer_dicom_2d(raw_bytes):
-    """Lee una radiografía 2D DICOM (.dcm/.ima/.rvg) devolviendo (array_float32, mm_px_opcional)."""
+    """Lee una radiografía 2D DICOM (.dcm/.ima/.rvg) devolviendo (array_float32, (mm_x, mm_y) o None)."""
     try:
         import pydicom
         ds = pydicom.dcmread(io.BytesIO(raw_bytes))
@@ -678,18 +1051,27 @@ def _leer_dicom_2d(raw_bytes):
         arr = arr * slope + inter
         if str(getattr(ds, 'PhotometricInterpretation', '')).strip() == 'MONOCHROME1':
             arr = float(arr.max()) - arr
-        mm_px = None
-        for attr in ('PixelSpacing', 'ImagerPixelSpacing'):
+        mag = (_parse_ds_nums(getattr(ds, 'EstimatedRadiographicMagnificationFactor', None)) or [None])[0]
+        sid = (_parse_ds_nums(getattr(ds, 'DistanceSourceToDetector', None)) or [None])[0]
+        sod = (_parse_ds_nums(getattr(ds, 'DistanceSourceToPatient', None)) or [None])[0]
+        mm_xy = None
+        for attr, es_detector in (
+            ('PixelSpacing', False),
+            ('NominalScannedPixelSpacing', False),
+            ('ImagerPixelSpacing', True),
+        ):
             ps = getattr(ds, attr, None)
-            if ps:
-                try:
-                    v = float(ps[0])
-                    if 0.002 <= v <= 0.5:
-                        mm_px = v
+            if ps is not None:
+                nums = _parse_ds_nums(ps)
+                if nums:
+                    my = nums[0]
+                    mx = nums[1] if len(nums) >= 2 else nums[0]
+                    if es_detector:
+                        mx, my = _compensar_magnificacion_dicom(mx, my, mag, sid, sod)
+                    if 0.002 <= mx <= 0.5 and 0.002 <= my <= 0.5:
+                        mm_xy = (mx, my)
                         break
-                except Exception:
-                    pass
-        return arr, mm_px
+        return arr, mm_xy
     except ImportError:
         return _decodificar_dicom_2d_fallback(raw_bytes)
 
@@ -717,41 +1099,80 @@ def _normalizar_a_u16_y_u8(arr_f32):
     arr8 = np.rint(norm * 255.0).astype(np.uint8)
     return arr16, arr8, k
 
-def importar_archivo_bytes(raw_bytes, nombre_archivo='', eid=None):
+def importar_archivo_bytes(raw_bytes, nombre_archivo='', eid=None, desde_hotfolder=False):
     ext = os.path.splitext((nombre_archivo or '').lower())[1]
     es_dcm = ext in ('.dcm', '.ima', '.rvg') or (len(raw_bytes) > 132 and raw_bytes[128:132] == b'DICM')
     arr16 = None
-    mm_px_dcm = None
+    mm_xy = None
+    escala_origen = ''
     if es_dcm:
-        arr_f, mm_px_dcm = _leer_dicom_2d(raw_bytes)
+        arr_f, mm_xy = _leer_dicom_2d(raw_bytes)
         arr16, arr8, k = _normalizar_a_u16_y_u8(arr_f)
-        if mm_px_dcm and k < 1.0:
-            mm_px_dcm = float(mm_px_dcm) / k   # la imagen se redujo: cada pixel cubre mas mm
+        if mm_xy and k < 1.0:
+            mm_xy = (mm_xy[0] / k, mm_xy[1] / k)
+        if mm_xy:
+            escala_origen = 'dicom'
         im = Image.fromarray(arr8, mode='L')
     else:
         with Image.open(io.BytesIO(raw_bytes)) as im_in:
             im_in.load()
+            dpi_xy = _escala_dpi_pil(im_in)
             im_t = ImageOps.exif_transpose(im_in)
+            if dpi_xy and im_t.size != im_in.size:
+                dpi_xy = (dpi_xy[1], dpi_xy[0])
             arr_raw = np.asarray(im_t)
             if arr_raw.ndim == 2 and arr_raw.dtype in (np.uint16, np.int16, np.int32, np.float32, np.float64):
-                arr16, arr8, _k = _normalizar_a_u16_y_u8(arr_raw.astype(np.float32))
+                arr16, arr8, k = _normalizar_a_u16_y_u8(arr_raw.astype(np.float32))
+                if dpi_xy and k < 1.0:
+                    dpi_xy = (dpi_xy[0] / k, dpi_xy[1] / k)
                 im = Image.fromarray(arr8, mode='L')
             else:
                 im = im_t.convert('L')
-    return importar_imagen_pil(im, eid=eid, arr16=arr16, mm_px=mm_px_dcm, importada=True)
+            if dpi_xy:
+                mm_xy = dpi_xy
+                escala_origen = 'dpi'
+    if mm_xy is None and desde_hotfolder:
+        p = leer_panel_escala()
+        if p.get('aplicar_hotfolder'):
+            mx, my, match = escala_para_tamano(im.size[0], im.size[1], p)
+            if match:
+                mm_xy = (mx, my)
+                escala_origen = 'panel'
+    return importar_imagen_pil(im, eid=eid, arr16=arr16, mm_px=mm_xy, importada=True, escala_origen=escala_origen)
 
-def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None, importada=False):
+def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None, importada=False, escala_origen=''):
     """importada=True: la imagen viene de un archivo y no del sensor, asi que solo tiene escala
-    si el archivo la trae (mm_px). Sin ella, las medidas se muestran en pixeles hasta calibrar."""
+    si el archivo la trae (mm_px / DPI radiografico / hotfolder con panel). Sin ella, queda sin_escala."""
     im = ImageOps.exif_transpose(im_pil).convert('L') if arr16 is None else im_pil.convert('L')
     w, h = im.size
+    if isinstance(mm_px, (tuple, list)) and len(mm_px) >= 2:
+        mm_x, mm_y = float(mm_px[0]), float(mm_px[1])
+    elif mm_px is not None:
+        mm_x = mm_y = float(mm_px)
+    else:
+        mm_x = mm_y = None
     if arr16 is None and max(w, h) > 2200:
         k = 2200.0 / max(w, h)
-        if mm_px:
-            mm_px = float(mm_px) / k
+        if mm_x and mm_y:
+            mm_x /= k
+            mm_y /= k
         im = im.resize((max(1, int(round(w * k))), max(1, int(round(h * k)))), Image.Resampling.LANCZOS)
     cal = evaluar_exposicion(np.asarray(im, dtype=np.uint8))
     thumb = ImageOps.pad(im, (150, 206), method=Image.Resampling.LANCZOS, color=10)
+    aj_obj = None
+    if mm_x and mm_y and 0.002 <= mm_x <= 0.5 and 0.002 <= mm_y <= 0.5:
+        p = leer_panel_escala()
+        aj_obj = ajustes_def({
+            'mm_px': (mm_x + mm_y) / 2.0,
+            'mm_px_x': mm_x,
+            'mm_px_y': mm_y,
+            'calibrada': escala_origen != 'panel',
+            'sin_escala': False,
+            'panel_id': p['panel_id'] if escala_origen == 'panel' else '',
+            'escala_origen': escala_origen or 'dicom',
+        })
+    elif importada:
+        aj_obj = ajustes_def({'sin_escala': True})
     if eid is None:
         eid = estudio_activo['id']
     if eid is None or not q('SELECT 1 FROM estudios WHERE id=?', eid):
@@ -762,6 +1183,8 @@ def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None, importada=Fals
         thumb.save(os.path.join(carpeta, 'thumb.jpg'), quality=82)
         if arr16 is not None:
             _guardar_maestro_16bit(carpeta, arr16)
+        if aj_obj is not None:
+            _guardar_json(os.path.join(carpeta, 'meta_escala.json'), aj_obj)
         captura_msg['ultima'] = {'sin_estudio': True, 'carpeta': nom, 'ts': time.time(), 'calidad': cal}
         return {'sin_estudio': True, 'carpeta': nom, 'calidad': cal}
     with _lock:
@@ -773,12 +1196,7 @@ def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None, importada=Fals
         thumb.save(os.path.join(carpeta, 'thumb.jpg'), quality=82)
         if arr16 is not None:
             _guardar_maestro_16bit(carpeta, arr16)
-        aj_str = '{}'
-        if mm_px and 0.002 <= float(mm_px) <= 0.5:
-            aj = ajustes_def({'mm_px': float(mm_px), 'calibrada': True})
-            aj_str = json.dumps(aj)
-        elif importada:
-            aj_str = json.dumps(ajustes_def({'sin_escala': True}))
+        aj_str = json.dumps(aj_obj) if aj_obj is not None else '{}'
         ex("UPDATE tomas SET estado='lista', creado=?, ajustes=? WHERE id=?",
            datetime.now().isoformat(timespec='seconds'), aj_str, tid)
     captura_msg['ultima'] = {'toma_id': tid, 'estudio_id': eid, 'ts': time.time(), 'importada': True, 'calidad': cal}
@@ -786,6 +1204,8 @@ def importar_imagen_pil(im_pil, eid=None, arr16=None, mm_px=None, importada=Fals
 
 class VigilanteCarpeta(threading.Thread):
     daemon = True
+    # shortcut: en memoria; si el archivo sigue sin poder moverse, se reimporta una vez al reabrir la app
+    ya_importados = set()
     def run(self):
         while True:
             try:
@@ -805,9 +1225,12 @@ class VigilanteCarpeta(threading.Thread):
                             if not os.path.exists(src): continue
                             s2 = os.path.getsize(src)
                             if s2 <= 0 or s1 != s2: continue
+                            marca = (src, s2, os.stat(src).st_mtime_ns)
+                            if marca in self.ya_importados: continue
                             with open(src, 'rb') as fh:
                                 raw_b = fh.read()
-                            importar_archivo_bytes(raw_b, fn)
+                            importar_archivo_bytes(raw_b, fn, desde_hotfolder=True)
+                            self.ya_importados.add(marca)
                             # El original ya importado se guarda en la carpeta privada de la app,
                             # no en el Escritorio (que puede sincronizarse con iCloud u OneDrive).
                             proc_dir = os.path.join(DATOS, 'originales_importados')
@@ -942,8 +1365,10 @@ class Captura(threading.Thread):
                     it = p.next_item(0.45)
                     if not it:
                         if (n[0x22] or n[0x23]) and (time.monotonic() - t_ult) > 6:
+                            # en captura rápida la toma ya está guardada aunque falte parte de la oscura: no pedir otro disparo
+                            guardada = rapida_ev is not None and rapida_ev.wait(timeout=5.0) and bool(rapida_box[0])
                             n = {0x22: 0, 0x23: 0}; t_ini = None; t_fin = {}; prev_ok = False; rapida_box = [None]; rapida_ev = None; ult_prog = 0
-                            _set_captura(estado='esperando', texto='Toma incompleta descartada, vuelve a disparar', prog=0)
+                            _set_captura(estado='esperando', texto='Imagen guardada: listo para la siguiente' if guardada else 'Toma incompleta descartada, vuelve a disparar', prog=0)
                         elif not n[0x22] and not n[0x23] and (now_mono - t_ping) > 10.0:
                             t_ping = now_mono
                             if not p.vivo():
@@ -962,7 +1387,8 @@ class Captura(threading.Thread):
                             def _proc_rapido(ec=expo_cp, rf=ref, ti=t_ini_loc, bx=box, done=ev):
                                 try:
                                     t_r = time.monotonic()
-                                    bx[0] = procesar(ec, rf)
+                                    bx[0] = procesar_avisando(ec, rf)
+                                    if not bx[0]: return
                                     print('RAPIDO imagen lista a los %.1fs del primer dato (procesar %.2fs)' % (t_r - ti, time.monotonic() - t_r), flush=True)
                                     _set_captura(estado='esperando', texto='Imagen lista; terminando de recibir la oscura…', prog=0)
                                 finally:
@@ -981,7 +1407,7 @@ class Captura(threading.Thread):
                                 threading.Thread(target=_comparar_oscura, args=(rapida_box[0], fr[0x22].copy(), fr[0x23].copy(), t_fin[0x23] - t_ini), daemon=True).start()
                             t_p = time.monotonic()
                         else:
-                            _set_captura(estado='procesando', texto='Procesando imagen…', prog=1); t_p = time.monotonic(); procesar(fr[0x22].copy(), fr[0x23].copy())
+                            _set_captura(estado='procesando', texto='Procesando imagen…', prog=1); t_p = time.monotonic(); procesar_avisando(fr[0x22].copy(), fr[0x23].copy())
                         _darks.append(fr[0x23].copy()); del _darks[:-3]; captura_msg['preview'] = None
                         print('TIEMPOS recepcion expo %.1fs, oscura %.1fs (desde el primer dato) · procesar %.2fs' % (t_fin.get(0x22, t_p) - t_ini, t_fin.get(0x23, t_p) - t_ini, time.monotonic() - t_p), flush=True)
                         # Mantener el enlace abierto listo para la siguiente toma sin cerrar/reabrir innecesariamente
@@ -1111,9 +1537,11 @@ def url_de_entrada(puerto):
 @app.get('/api/estado')
 def estado():
     fcfg = leer_fuentes()
+    panel = leer_panel_escala()
     return jsonify(dict(captura_msg, estudio_activo=estudio_activo['id'],
-                        n_sin_estudio=len(listar_sin_estudio()), pixel_pitch_mm=escala_global() or PIXEL_PITCH_MM,
-                        escala_global=escala_global() is not None, hotfolder_activo=fcfg['hotfolder_activo']))
+                        n_sin_estudio=len(listar_sin_estudio()), pixel_pitch_mm=panel['mm_px'],
+                        escala_global=escala_global() is not None, panel_escala=panel,
+                        paneles_sensor=PANELES_SENSOR, hotfolder_activo=fcfg['hotfolder_activo']))
 
 @app.get('/api/eventos')
 def eventos_sse():
@@ -1360,17 +1788,49 @@ def preview_png():
     if not PREVIEW['png']: abort(404)
     return send_file(io.BytesIO(PREVIEW['png']), mimetype='image/png', max_age=0)
 
+@app.get('/api/escala')
+def escala_get():
+    panel = leer_panel_escala()
+    return jsonify(mm_px=panel['mm_px'], global_=panel['guardado'], panel=panel, paneles=PANELES_SENSOR)
+
 @app.post('/api/escala')
 def escala_set():
-    v = (request.json or {}).get('mm_px')
+    d = request.json or {}
+    if d.get('reset') or (len(d) == 1 and 'mm_px' in d and d.get('mm_px') is None):
+        try: os.remove(ESC_PATH)
+        except FileNotFoundError: pass
+        panel = leer_panel_escala()
+        return jsonify(mm_px=panel['mm_px'], global_=False, panel=panel, paneles=PANELES_SENSOR)
+    # Permite guardar especificacion completa del panel o actualizar solo mm_px / factor
+    if any(k in d for k in ('panel_id', 'ancho_mm', 'alto_mm', 'pitch_um', 'factor', 'aplicar_hotfolder', 'nombre')):
+        cur = leer_panel_escala()
+        merged = dict(cur)
+        pid_new = d.get('panel_id')
+        if pid_new and pid_new in PANELES_SENSOR and pid_new != cur.get('panel_id'):
+            merged.update(PANELES_SENSOR[pid_new])
+            merged['panel_id'] = pid_new
+            merged['factor'] = 1.0
+        merged.update({k: v for k, v in d.items() if v is not None})
+        if 'mm_px' in d and d.get('mm_px') is not None and 'factor' not in d:
+            mm_req = float(d['mm_px'])
+            if not 0.002 <= mm_req <= 0.5: abort(400)
+            pitch_mm = float(merged.get('pitch_um', 20.0)) / 1000.0
+            merged['factor'] = mm_req / max(pitch_mm, 1e-6)
+        panel = guardar_panel_escala(merged)
+        return jsonify(mm_px=panel['mm_px'], global_=True, panel=panel, paneles=PANELES_SENSOR)
+    v = d.get('mm_px')
     if v is None:
         try: os.remove(ESC_PATH)
         except FileNotFoundError: pass
-        return jsonify(mm_px=PIXEL_PITCH_MM, global_=False)
+        panel = leer_panel_escala()
+        return jsonify(mm_px=panel['mm_px'], global_=False, panel=panel, paneles=PANELES_SENSOR)
     v = float(v)
     if not 0.002 <= v <= 0.5: abort(400)
-    with open(ESC_PATH, 'w', encoding='utf-8') as f: json.dump({'mm_px': v}, f)
-    return jsonify(mm_px=v, global_=True)
+    cur = leer_panel_escala()
+    pitch_mm = float(cur.get('pitch_um', 20.0)) / 1000.0
+    cur['factor'] = v / max(pitch_mm, 1e-6)
+    panel = guardar_panel_escala(cur)
+    return jsonify(mm_px=panel['mm_px'], global_=True, panel=panel, paneles=PANELES_SENSOR)
 
 @app.get('/api/clinica')
 def clinica_get(): return jsonify(leer_clinica())
@@ -1402,7 +1862,16 @@ def sin_estudio_asignar(carpeta):
         dst = dir_toma(tid)
         shutil.rmtree(dst, ignore_errors=True)
         shutil.move(src, dst)
-        ex("UPDATE tomas SET estado='lista', creado=? WHERE id=?", datetime.now().isoformat(timespec='seconds'), tid)
+        meta_f = os.path.join(dst, 'meta_escala.json')
+        aj_str = '{}'
+        if os.path.exists(meta_f):
+            try:
+                aj_str = json.dumps(ajustes_def(json.load(open(meta_f, encoding='utf-8'))))
+                os.remove(meta_f)
+            except Exception:
+                pass
+        ex("UPDATE tomas SET estado='lista', creado=?, ajustes=? WHERE id=?",
+           datetime.now().isoformat(timespec='seconds'), aj_str, tid)
     return jsonify({'ok': True, 'toma_id': tid, 'estudio_id': eid})
 
 @app.delete('/api/sin_estudio/<carpeta>')
@@ -1446,16 +1915,32 @@ def pacientes_del(pid):
     ex('DELETE FROM pacientes WHERE id=?', pid)
     return jsonify(ok=True)
 
+def _normalizar_fecha_estudio(raw_fecha):
+    s = str(raw_fecha or '').strip()
+    hoy = datetime.now()
+    if not s:
+        return hoy.isoformat(timespec='seconds')
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}', s):
+        if s == hoy.strftime('%Y-%m-%d'):
+            return hoy.isoformat(timespec='seconds')
+        return s + 'T12:00:00'
+    try:
+        dt = datetime.fromisoformat(s.replace('Z', '+00:00'))
+        return dt.replace(tzinfo=None).isoformat(timespec='seconds')
+    except Exception:
+        return hoy.isoformat(timespec='seconds')
+
 @app.get('/api/pacientes/<int:pid>/estudios')
 def estudios_de(pid):
     l = q('''SELECT e.*,
       (SELECT COUNT(*) FROM tomas WHERE estudio_id=e.id AND estado='lista') n_tomas,
+      (SELECT COUNT(*) FROM tomas WHERE estudio_id=e.id AND estado='pendiente') n_pend,
       (SELECT COUNT(*) FROM tomas WHERE estudio_id=e.id AND (ajustes LIKE '%"ia": {%' OR ajustes LIKE '%"ia":{%')) n_ia,
       (SELECT COUNT(*) FROM tomas WHERE estudio_id=e.id AND TRIM(COALESCE(nota,''))!='') n_notas_toma
       FROM estudios e WHERE paciente_id=? ORDER BY fecha DESC, id DESC''', pid)
     out = []
     for e in l:
-        if not (e['n_tomas'] > 0 or e['id'] == estudio_activo['id']):
+        if not (e['n_tomas'] > 0 or e['n_pend'] > 0 or e['id'] == estudio_activo['id']):
             continue
         tiene_nota_g = False
         try:
@@ -1465,6 +1950,7 @@ def estudios_de(pid):
             pass
         e['tiene_ia'] = bool(e.get('n_ia'))
         e['tiene_notas'] = bool((e.get('nota') or '').strip() or e.get('n_notas_toma') or tiene_nota_g)
+        e['es_activo_sensor'] = (e['id'] == estudio_activo['id'])
         out.append(e)
     return jsonify(out)
 
@@ -1478,11 +1964,12 @@ def estudio_del(eid):
 @app.post('/api/estudios')
 def estudios_nuevo():
     d = request.json or {}; n = max(1, min(int(d.get('n_tomas', 3)), 30))
+    fecha_iso = _normalizar_fecha_estudio(d.get('fecha'))
     eid = ex('INSERT INTO estudios(paciente_id,fecha,titulo,grupos) VALUES(?,?,?,?)', d['paciente_id'],
-             datetime.now().isoformat(timespec='seconds'), (d.get('titulo') or '').strip() or 'Estudio',
+             fecha_iso, (d.get('titulo') or '').strip() or 'Estudio',
              json.dumps({'G1': {'piezas': [], 'nota': ''}}))
     for _ in range(n): nueva_toma(eid)
-    return jsonify({'id': eid})
+    return jsonify({'id': eid, 'fecha': fecha_iso})
 
 @app.get('/api/estudios/<int:eid>')
 def estudio_get(eid):
@@ -1494,7 +1981,51 @@ def estudio_patch(eid):
     if 'nota' in d: ex('UPDATE estudios SET nota=? WHERE id=?', d['nota'], eid)
     if 'titulo' in d: ex('UPDATE estudios SET titulo=? WHERE id=?', (d['titulo'] or '').strip() or 'Estudio', eid)
     if 'grupos' in d: ex('UPDATE estudios SET grupos=? WHERE id=?', json.dumps(d['grupos']), eid)
+    if 'fecha' in d and str(d.get('fecha') or '').strip():
+        ex('UPDATE estudios SET fecha=? WHERE id=?', _normalizar_fecha_estudio(d['fecha']), eid)
     return jsonify(ok=True)
+
+@app.post('/api/estudios/<int:eid>/escala')
+def estudio_aplicar_escala(eid):
+    if not q('SELECT 1 FROM estudios WHERE id=?', eid): abort(404)
+    d = request.json or {}
+    rec_id = str(d.get('receptor_id') or '').strip()
+    mm_px = d.get('mm_px')
+    tomas = q("SELECT id, ajustes FROM tomas WHERE estudio_id=? AND estado='lista'", eid)
+    n_upd = 0
+    for t in tomas:
+        aj = ajustes_def(t.get('ajustes'))
+        ruta = os.path.join(dir_toma(t['id']), 'corregida.png')
+        w0, h0 = 1200, 1650
+        if os.path.exists(ruta):
+            try:
+                with Image.open(ruta) as im_tmp:
+                    w0, h0 = im_tmp.size
+            except Exception:
+                pass
+        if rec_id and rec_id in PANELES_SENSOR:
+            pr = PANELES_SENSOR[rec_id]
+            short_mm, long_mm = min(pr['ancho_mm'], pr['alto_mm']), max(pr['ancho_mm'], pr['alto_mm'])
+            mx = (short_mm / w0) if w0 <= h0 else (long_mm / w0)
+            my = (long_mm / h0) if w0 <= h0 else (short_mm / h0)
+            if not (0.002 <= mx <= 0.5 and 0.002 <= my <= 0.5):
+                continue
+            aj.update({'mm_px': (mx + my) / 2.0, 'mm_px_x': mx, 'mm_px_y': my,
+                       'calibrada': True, 'sin_escala': False, 'panel_id': rec_id, 'escala_origen': 'receptor'})
+        elif isinstance(mm_px, (int, float)) and 0.002 <= float(mm_px) <= 0.5:
+            v = float(mm_px)
+            mx = float(d.get('mm_px_x') or v)
+            my = float(d.get('mm_px_y') or v)
+            orig = str(d.get('escala_origen') or 'lima')
+            if orig not in ('panel', 'lima', 'dicom', 'dpi', 'manual', 'receptor'): orig = 'lima'
+            aj.update({'mm_px': v, 'mm_px_x': mx, 'mm_px_y': my,
+                       'calibrada': orig != 'panel', 'sin_escala': False,
+                       'panel_id': str(d.get('panel_id') or ''), 'escala_origen': orig})
+        else:
+            abort(400)
+        ex('UPDATE tomas SET ajustes=? WHERE id=?', json.dumps(ajustes_def(aj)), t['id'])
+        n_upd += 1
+    return jsonify({'ok': True, 'actualizadas': n_upd})
 
 @app.post('/api/estudios/<int:eid>/activar')
 def activar(eid):
@@ -1804,25 +2335,25 @@ def _ejecutar_analisis_ia(tid, jid=None):
     for h in (parsed.get('hallazgos') or []):
         if isinstance(h, dict) and 'x' in h and 'y' in h:
             try:
-                ix, iy = _inv_tx_pt(float(h['x']), float(h['y']), aj)
-                h['x'], h['y'] = round(ix, 4), round(iy, 4)
+                _ia_a_original(h, aj)
             except Exception:
                 pass
     parsed['modelo'] = modelo
     parsed['fecha'] = datetime.now().isoformat(timespec='seconds')
     parsed['visible'] = True
-    aj['ia'] = parsed
-    aj = ajustes_def(aj)
-    ex('UPDATE tomas SET ajustes=? WHERE id=?', json.dumps(aj), tid)
+    aj = _guardar_resultado_ia(tid, rows[0].get('creado'), parsed)
     etapa(100, 'Análisis completado', modelo)
     return aj['ia']
 
 @app.post('/api/tomas/<int:tid>/ia')
 def toma_ia(tid):
+    prov, api_key, _ = _resolver_clave_ia()
+    if not api_key:
+        return jsonify({'error': 'Falta configurar una clave de IA (botón ⚙ en el panel de IA)'}), 400
+    # La radiografía sale del equipo: sin aceptación guardada no se envía nada, venga de donde venga la petición.
+    if not leer_ia_cfg()['acepta_envio']:
+        return jsonify({'error': 'Falta aceptar el envío de la radiografía a la IA', 'codigo': 'falta_aceptar'}), 403
     if request.args.get('async') == '1':
-        prov, api_key, _ = _resolver_clave_ia()
-        if not api_key:
-            return jsonify({'error': 'Falta configurar una clave de IA (botón ⚙ en el panel de IA)'}), 400
         jid = uuid.uuid4().hex[:12]
         with _ia_jobs_lock:
             # Limpia jobs viejos (>10 min)
@@ -1968,6 +2499,15 @@ def toma_pdf(tid):
     st.append(Spacer(1, 4))
     st.append(Paragraph(xml_esc(etq), cap_st))
     if con_notas:
+        ruta_orig = os.path.join(dir_toma(tid), 'corregida.png')
+        orig_sz = (1200, 1650)
+        if os.path.exists(ruta_orig):
+            try:
+                with Image.open(ruta_orig) as im0: orig_sz = im0.size
+            except Exception: pass
+        res_med = _resumen_medidas_toma(aj, orig_sz)
+        if res_med:
+            st += [Paragraph('Mediciones registradas', h2), Paragraph(xml_esc(' · '.join(res_med)), nb)]
         if t.get('nota'):
             st += [Paragraph('Notas clínicas', h2), Paragraph(xml_esc(t['nota']).replace('\n', '<br/>'), nb)]
         ia = aj.get('ia')
@@ -2052,7 +2592,7 @@ def estudio_pdf(eid):
     return send_file(buf, mimetype='application/pdf', as_attachment=True,
                      download_name=f"Informe_{nom_pac}_{e['fecha'][:10]}.pdf")
 
-APP_VERSION = '1.5.0'
+APP_VERSION = '1.6.0'
 GITHUB_REPO = 'icris98/OdontoRX'
 # Clave publica ed25519 del autor (base64). Se genera con:  python visor/firma.py generar
 # Mientras este vacia, la app no aplica estilos remotos ni instala nada: solo avisa de la version nueva.
