@@ -116,10 +116,13 @@ def test_dicom_imager_pixel_spacing_compensa_magnificacion(app):
     raw += _elem(0x0018, 0x1110, b'DS', '1000')
     raw += _elem(0x0018, 0x1111, b'DS', '800')
     raw += _elem(0x0018, 0x1164, b'DS', '0.040\\0.040')
+    raw += _elem(0x0028, 0x0002, b'US', struct.pack('<H', 1))
     raw += _elem(0x0028, 0x0004, b'CS', 'MONOCHROME2')
     raw += _elem(0x0028, 0x0010, b'US', struct.pack('<H', 200))
     raw += _elem(0x0028, 0x0011, b'US', struct.pack('<H', 300))
     raw += _elem(0x0028, 0x0100, b'US', struct.pack('<H', 16))
+    raw += _elem(0x0028, 0x0101, b'US', struct.pack('<H', 16))
+    raw += _elem(0x0028, 0x0102, b'US', struct.pack('<H', 15))
     raw += _elem(0x0028, 0x0103, b'US', struct.pack('<H', 0))
     raw += _elem(0x7FE0, 0x0010, b'OW', np.zeros((200, 300), dtype='<u2').tobytes())
     res = app.importar_archivo_bytes(bytes(raw), 'mag.dcm', eid=app.EID)
@@ -151,7 +154,7 @@ def test_angulo_rotacion_libre_y_etiqueta_desplazada(app):
 
 def test_escala_por_receptor_psp_en_estudio(app):
     c = app.app.test_client()
-    hdr = {'X-RX-Token': os.environ.get('RX_TOKEN', '')} if os.environ.get('RX_TOKEN') else {}
+    hdr = {'X-RX-Token': app.RX_TOKEN}
     pid = app.ex("INSERT INTO pacientes(nombre) VALUES('Receptor Test')")
     r_est = c.post('/api/estudios', json={'paciente_id': pid, 'fecha': '2026-11-14', 'titulo': 'PSP'}, headers=hdr)
     assert r_est.status_code == 200

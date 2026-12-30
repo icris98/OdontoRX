@@ -912,7 +912,8 @@ def _parse_ds_nums(raw_bytes_or_val):
     if isinstance(raw_bytes_or_val, (bytes, bytearray)):
         txt = raw_bytes_or_val.decode('latin1', 'ignore').strip('\x00 ')
         parts = txt.split('\\')
-    elif isinstance(raw_bytes_or_val, (list, tuple)):
+    elif hasattr(raw_bytes_or_val, '__iter__') and not isinstance(raw_bytes_or_val, str):
+        # list, tuple y tambien MultiValue de pydicom (PixelSpacing), que no hereda de list
         parts = [str(x) for x in raw_bytes_or_val]
     else:
         parts = str(raw_bytes_or_val).split('\\')
